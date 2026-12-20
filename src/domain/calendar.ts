@@ -15,7 +15,7 @@ export { reminderDate } from './recurrence';
 
 export type MarkedDates = Record<
   string,
-  { dots: { key: string; color: string }[]; selected?: boolean; selectedColor?: string }
+  { dots: { key: string; color: string }[]; selected?: boolean }
 >;
 
 export function sortAppointments(list: Appointment[]): Appointment[] {
@@ -40,7 +40,6 @@ export function buildMarkedDates(list: Appointment[], selected: string, from: st
   }
   const sel = (marks[selected] ??= { dots: [] });
   sel.selected = true;
-  sel.selectedColor = '#37474F';
   return marks;
 }
 

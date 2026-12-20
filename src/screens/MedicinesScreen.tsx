@@ -8,30 +8,42 @@ import { loadMedicines, newId, saveMedicines } from '../services/storage';
 import {
   cancelNotifications,
   getNotificationDiagnostics,
+  silenceFollowUps,
+  requestExactAlarms,
   scheduleMedicine,
-  sendTestNotification,
   setupNotifications,
   type NotificationDiagnostics,
 } from '../services/notifications';
+import { armFollowUps, loadTaken, setTaken } from '../services/alarm';
 import { loadCatalog } from '../services/catalog';
 import { previewRingtone } from '../services/sound';
 import { confirmAction, notify } from '../components/dialog';
-import { Button, FormModal, TimeField, colors, styles } from '../components/ui';
+import { Button, FormModal, TimeField } from '../components/ui';
+import { FullScreenHint } from '../components/FullScreenHint';
+import { useTheme } from '../theme';
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function MedicinesScreen() {
+  const { c, s } = useTheme();
   const [list, setList] = useState<Medicine[]>([]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogWarning, setCatalogWarning] = useState<string>();
   const [diag, setDiag] = useState<NotificationDiagnostics | null>(null);
   const refreshDiag = () => getNotificationDiagnostics().then(setDiag).catch((e) => notify('Errore', errMsg(e)));
+  const [taken, setTakenState] = useState<Record<string, boolean>>({});
+  const refreshTaken = (meds: Medicine[]) =>
+    loadTaken(meds)
+      .then(setTakenState)
+      .catch((e) => notify('Errore', errMsg(e)));
   const [editor, setEditor] = useState<{ mode: 'new' | 'edit' | 'copy'; source?: Medicine } | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        setList(await loadMedicines());
+        const meds = await loadMedicines();
+        setList(meds);
+        await refreshTaken(meds);
         await setupNotifications();
         await refreshDiag();
       } catch (e) {
@@ -43,28 +55,50 @@ export function MedicinesScreen() {
     })();
   }, []);
 
-  /** Pianifica prima la nuova notifica, salva, e solo dopo annulla la vecchia: un errore non lascia il farmaco senza promemoria. */
-  const save = async (draft: Omit<Medicine, 'id' | 'notificationIds'>, replacing?: Medicine) => {
-    const med: Medicine = { ...draft, id: replacing?.id ?? newId(), notificationIds: [] };
+  // Il banner dell'allarme può segnare "assunta" mentre questa schermata è aperta: si riallinea periodicamente.
+  useEffect(() => {
+    const timer = setInterval(() => loadMedicines().then(refreshTaken).catch(() => undefined), 5000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * Pianifica prima le nuove notifiche, salva, e solo dopo annulla le vecchie: un errore non lascia il farmaco senza promemoria.
+   * Parte sempre dai dati salvati (non dallo stato della schermata): "assunta" può averne aggiornato le ripetizioni.
+   */
+  const save = async (draft: Omit<Medicine, 'id' | 'notificationIds' | 'followUpIds'>, replacing?: Medicine) => {
+    const current = await loadMedicines();
+    const old = replacing ? current.find((x) => x.id === replacing.id) : undefined;
+    const med: Medicine = { ...draft, id: replacing?.id ?? newId(), notificationIds: [], followUpIds: [] };
     med.notificationIds = await scheduleMedicine(med);
-    refreshDiag();
-    const others = replacing ? list.filter((x) => x.id !== replacing.id) : list;
+    try {
+      med.followUpIds = await armFollowUps(med);
+    } catch (e) {
+      await cancelNotifications(med.notificationIds);
+      throw e;
+    }
+    const others = replacing ? current.filter((x) => x.id !== replacing.id) : current;
     const next = [...others, med].sort((a, b) => a.time.localeCompare(b.time));
     try {
       await saveMedicines(next);
     } catch (e) {
-      await cancelNotifications(med.notificationIds); // niente notifiche orfane se il salvataggio fallisce
+      await cancelNotifications([...med.notificationIds, ...med.followUpIds]); // niente notifiche orfane se il salvataggio fallisce
       throw e;
     }
-    if (replacing) await cancelNotifications(replacing.notificationIds);
+    if (old) await cancelNotifications([...old.notificationIds, ...old.followUpIds]);
     setList(next);
+    refreshDiag();
+    refreshTaken(next);
   };
 
   const remove = (m: Medicine) =>
     confirmAction('Elimina farmaco', `Eliminare ${m.name} e il relativo promemoria?`, async () => {
       try {
-        await cancelNotifications(m.notificationIds);
-        const next = list.filter((x) => x.id !== m.id);
+        const current = await loadMedicines();
+        const target = current.find((x) => x.id === m.id) ?? m;
+        await silenceFollowUps(target.id);
+        await cancelNotifications([...target.notificationIds, ...target.followUpIds]);
+        const next = current.filter((x) => x.id !== m.id);
         await saveMedicines(next);
         setList(next);
         refreshDiag();
@@ -73,43 +107,75 @@ export function MedicinesScreen() {
       }
     });
 
+  const toggleTaken = (m: Medicine) => {
+    const value = !taken[m.id];
+    setTakenState((prev) => ({ ...prev, [m.id]: value })); // risposta immediata; la pulizia delle notifiche richiede più chiamate native
+    setTaken(m, value)
+      .catch((e) => notify('Errore', errMsg(e)))
+      .finally(() => loadMedicines().then(refreshTaken));
+  };
+
   return (
     <View style={{ flex: 1, padding: 16, gap: 12 }}>
       {catalogWarning && (
-        <Text style={styles.error} accessibilityRole="alert">
+        <Text style={s.error} accessibilityRole="alert">
           Catalogo non aggiornato ({catalogWarning}). Uso l'ultima versione disponibile.
         </Text>
       )}
-      {diag && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Text style={{ color: colors.muted, flexShrink: 1 }} accessibilityLabel="Stato notifiche">
-            Notifiche: {diag.granted ? 'permesso concesso' : 'permesso NEGATO'} · {diag.pending} pianificate
+      <FullScreenHint />
+      {diag?.exactAlarms === false && (
+        <View style={{ gap: 8 }}>
+          <Text style={s.error} accessibilityRole="alert">
+            Orari esatti non consentiti: i promemoria possono arrivare in ritardo.
           </Text>
-          <Button
-            title="Prova (10 s)"
-            label="Invia una notifica di prova tra 10 secondi"
-            variant="secondary"
-            onPress={() =>
-              sendTestNotification()
-                .then(() => notify('Notifica di prova', 'Arriverà tra 10 secondi: manda l\'app in background.'))
-                .catch((e) => notify('Errore', errMsg(e)))
-            }
-          />
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Button
+              title="Consenti orari esatti"
+              onPress={() =>
+                requestExactAlarms()
+                  .then(refreshDiag)
+                  .catch((e) => notify('Errore', errMsg(e)))
+              }
+            />
+          </View>
         </View>
       )}
       <FlatList
         data={list}
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ gap: 10 }}
-        ListEmptyComponent={<Text style={{ color: colors.muted }}>Nessun farmaco. Aggiungine uno per attivare i promemoria.</Text>}
+        ListEmptyComponent={<Text style={{ color: c.muted }}>Nessun farmaco. Aggiungine uno per attivare i promemoria.</Text>}
         renderItem={({ item }) => (
-          <View style={styles.card}>
-            <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text }}>
+          <View style={s.card}>
+            <Text style={{ fontSize: 18, fontWeight: '700', color: c.text }}>
               {item.time} · {item.name}
             </Text>
-            <Text style={{ color: colors.muted }}>
+            <Text style={{ color: c.muted }}>
               {[item.dosage, RINGTONES.find((r) => r.id === item.ringtone)?.label].filter(Boolean).join(' · ')}
             </Text>
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: !!taken[item.id] }}
+              accessibilityLabel={`Assunta: ${item.name}`}
+              onPress={() => toggleTaken(item)}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginTop: 4 }}
+            >
+              <View
+                style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 8,
+                  borderWidth: 2,
+                  borderColor: c.primary,
+                  backgroundColor: taken[item.id] ? c.primary : 'transparent',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {taken[item.id] && <Text style={{ color: c.onPrimary, fontWeight: '700' }}>✓</Text>}
+              </View>
+              <Text style={{ color: c.text, fontSize: 16 }}>Assunta</Text>
+            </Pressable>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
               <Button title="Modifica" label={`Modifica ${item.name}`} variant="secondary" onPress={() => setEditor({ mode: 'edit', source: item })} />
               <Button title="Duplica" label={`Duplica ${item.name}`} variant="secondary" onPress={() => setEditor({ mode: 'copy', source: item })} />
@@ -149,8 +215,9 @@ function MedicineForm({
   initial?: Medicine;
   catalog: Catalog | null;
   onClose: () => void;
-  onSave: (d: Omit<Medicine, 'id' | 'notificationIds'>) => Promise<void>;
+  onSave: (d: Omit<Medicine, 'id' | 'notificationIds' | 'followUpIds'>) => Promise<void>;
 }) {
+  const { c, s } = useTheme();
   const [name, setName] = useState(initial?.name ?? '');
   const [picked, setPicked] = useState<{ n: string; p: string } | null>(
     initial?.source === 'aifa' ? { n: initial.name, p: initial.activeIngredient ?? '' } : null,
@@ -190,10 +257,10 @@ function MedicineForm({
 
   return (
     <FormModal visible title={FORM_TITLES[mode]} onClose={onClose}>
-      <Text style={styles.label}>Nome (cerca nel catalogo AIFA o scrivilo a mano)</Text>
+      <Text style={s.label}>Nome (cerca nel catalogo AIFA o scrivilo a mano)</Text>
       <TextInput
         accessibilityLabel="Nome farmaco"
-        style={[styles.input, styles.inputText]}
+        style={[s.input, s.inputText]}
         value={name}
         onChangeText={(t) => {
           setName(t);
@@ -207,42 +274,42 @@ function MedicineForm({
           key={`${r.n}|${r.f}|${r.a}|${i}`}
           accessibilityRole="button"
           accessibilityLabel={`Seleziona ${r.n}, ${r.p}`}
-          style={[styles.input, { paddingVertical: 6 }]}
+          style={[s.input, { paddingVertical: 6 }]}
           onPress={() => {
             setName(titleCase(r.n));
             setPicked({ n: r.n, p: r.p });
           }}
         >
-          <Text style={styles.inputText}>{titleCase(r.n)}</Text>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>{[titleCase(r.p), r.f].filter(Boolean).join(' · ')}</Text>
+          <Text style={s.inputText}>{titleCase(r.n)}</Text>
+          <Text style={{ color: c.muted, fontSize: 12 }}>{[titleCase(r.p), r.f].filter(Boolean).join(' · ')}</Text>
         </Pressable>
       ))}
       {name.trim().length >= 2 && !picked && results.length === 0 && (
-        <Text style={{ color: colors.muted }}>Nessun risultato: verrà salvato come farmaco inserito manualmente.</Text>
+        <Text style={{ color: c.muted }}>Nessun risultato: verrà salvato come farmaco inserito manualmente.</Text>
       )}
-      {picked && <Text style={{ color: colors.muted }}>Principio attivo: {titleCase(picked.p)}</Text>}
+      {picked && <Text style={{ color: c.muted }}>Principio attivo: {titleCase(picked.p)}</Text>}
 
-      <Text style={styles.label}>Dosaggio (facoltativo)</Text>
+      <Text style={s.label}>Dosaggio (facoltativo)</Text>
       <TextInput
         accessibilityLabel="Dosaggio"
-        style={[styles.input, styles.inputText]}
+        style={[s.input, s.inputText]}
         value={dosage}
         onChangeText={setDosage}
         maxLength={80}
         placeholder="es. 1 compressa da 500 mg"
       />
 
-      <Text style={styles.label}>Orario</Text>
+      <Text style={s.label}>Orario</Text>
       <TimeField value={time} onChange={setTime} />
 
-      <Text style={styles.label}>Suoneria (tocca per ascoltare)</Text>
-      <View style={styles.row}>
+      <Text style={s.label}>Suoneria (tocca per ascoltare)</Text>
+      <View style={s.row}>
         {RINGTONES.map((r) => (
           <Pressable
             key={r.id}
             accessibilityRole="radio"
             accessibilityState={{ selected: ringtone === r.id }}
-            style={[styles.chip, ringtone === r.id && styles.chipOn]}
+            style={[s.chip, ringtone === r.id && s.chipOn]}
             onPress={() => {
               setRingtone(r.id);
               try {
@@ -252,13 +319,13 @@ function MedicineForm({
               }
             }}
           >
-            <Text style={{ color: ringtone === r.id ? '#fff' : colors.text }}>{r.label}</Text>
+            <Text style={{ color: ringtone === r.id ? c.onPrimary : c.text }}>{r.label}</Text>
           </Pressable>
         ))}
       </View>
 
       {errors.map((e) => (
-        <Text key={e} style={styles.error} accessibilityRole="alert">
+        <Text key={e} style={s.error} accessibilityRole="alert">
           {e}
         </Text>
       ))}

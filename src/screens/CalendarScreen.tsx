@@ -8,7 +8,8 @@ import { validateAppointment } from '../domain/validation';
 import { loadAppointments, newId, saveAppointments } from '../services/storage';
 import { cancelNotifications, scheduleAppointment } from '../services/notifications';
 import { confirmAction, notify } from '../components/dialog';
-import { Button, DateField, FormModal, TimeField, colors, styles } from '../components/ui';
+import { Button, DateField, FormModal, TimeField } from '../components/ui';
+import { useTheme } from '../theme';
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const todayStr = () => {
@@ -17,6 +18,7 @@ const todayStr = () => {
 };
 
 export function CalendarScreen() {
+  const { c, s, isDark } = useTheme();
   const [list, setList] = useState<Appointment[]>([]);
   const [selected, setSelected] = useState(todayStr());
   const [editor, setEditor] = useState<{ mode: 'new' | 'edit' | 'copy'; source?: Appointment } | null>(null);
@@ -45,6 +47,20 @@ export function CalendarScreen() {
   return (
     <View style={{ flex: 1, padding: 16, gap: 12 }}>
       <Calendar
+        key={isDark ? 'dark' : 'light'}
+        style={{ borderRadius: 20, paddingBottom: 8, borderWidth: 1, borderColor: c.border }}
+        theme={{
+          calendarBackground: c.surface,
+          dayTextColor: c.text,
+          monthTextColor: c.text,
+          textSectionTitleColor: c.muted,
+          textDisabledColor: c.border,
+          todayTextColor: c.primary,
+          selectedDayBackgroundColor: c.primary,
+          selectedDayTextColor: c.onPrimary,
+          arrowColor: c.primary,
+          textMonthFontWeight: '700',
+        }}
         markingType="multi-dot"
         markedDates={marked}
         onDayPress={(d) => setSelected(d.dateString)}
@@ -55,17 +71,17 @@ export function CalendarScreen() {
         data={day}
         keyExtractor={(a) => a.id}
         contentContainerStyle={{ gap: 10 }}
-        ListEmptyComponent={<Text style={{ color: colors.muted }}>Nessun appuntamento il {selected}.</Text>}
+        ListEmptyComponent={<Text style={{ color: c.muted }}>Nessun appuntamento il {selected}.</Text>}
         renderItem={({ item }) => (
-          <View style={[styles.card, { borderLeftWidth: 8, borderLeftColor: item.labelColor }]}>
-            <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>
+          <View style={[s.card, { borderLeftWidth: 8, borderLeftColor: item.labelColor }]}>
+            <Text style={{ fontSize: 17, fontWeight: '700', color: c.text }}>
               {item.time} · {item.doctorType}
             </Text>
             {item.repeat !== 'none' && (
-              <Text style={{ color: colors.muted }}>{REPEAT_OPTIONS.find((o) => o.value === item.repeat)?.summary}</Text>
+              <Text style={{ color: c.muted }}>{REPEAT_OPTIONS.find((o) => o.value === item.repeat)?.summary}</Text>
             )}
-            {!!item.labelName && <Text style={{ color: colors.muted }}>Etichetta: {item.labelName}</Text>}
-            {!!item.notes && <Text style={{ color: colors.muted }}>{item.notes}</Text>}
+            {!!item.labelName && <Text style={{ color: c.muted }}>Etichetta: {item.labelName}</Text>}
+            {!!item.notes && <Text style={{ color: c.muted }}>{item.notes}</Text>}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
               <Button title="Modifica" label={`Modifica appuntamento ${item.doctorType}`} variant="secondary" onPress={() => setEditor({ mode: 'edit', source: item })} />
               <Button title="Duplica" label={`Duplica appuntamento ${item.doctorType}`} variant="secondary" onPress={() => setEditor({ mode: 'copy', source: item })} />
@@ -129,6 +145,7 @@ function AppointmentForm({
   onClose: () => void;
   onSave: (a: Omit<Appointment, 'id' | 'notificationIds'>) => Promise<void>;
 }) {
+  const { c, s } = useTheme();
   const [reminder, setReminder] = useState(initial?.reminderMinutes ?? DEFAULT_REMINDER_MINUTES);
   const [doctorType, setDoctorType] = useState(initial?.doctorType ?? '');
   const [date, setDate] = useState(initial?.date ?? defaultDate);
@@ -162,88 +179,88 @@ function AppointmentForm({
 
   return (
     <FormModal visible title={FORM_TITLES[mode]} onClose={onClose}>
-      <Text style={styles.label}>Tipo di medico</Text>
+      <Text style={s.label}>Tipo di medico</Text>
       <TextInput
         accessibilityLabel="Tipo di medico"
-        style={[styles.input, styles.inputText]}
+        style={[s.input, s.inputText]}
         value={doctorType}
         onChangeText={setDoctorType}
         maxLength={80}
         placeholder="es. Cardiologo"
       />
-      <Text style={styles.label}>Data</Text>
+      <Text style={s.label}>Data</Text>
       <DateField value={date} onChange={setDate} />
-      <Text style={styles.label}>Orario</Text>
+      <Text style={s.label}>Orario</Text>
       <TimeField value={time} onChange={setTime} />
-      <Text style={styles.label}>Etichetta</Text>
+      <Text style={s.label}>Etichetta</Text>
       <TextInput
         accessibilityLabel="Nome etichetta"
-        style={[styles.input, styles.inputText]}
+        style={[s.input, s.inputText]}
         value={labelName}
         onChangeText={setLabelName}
         maxLength={80}
         placeholder="es. Controllo annuale"
       />
-      <View style={styles.row}>
-        {LABEL_COLORS.map((c) => (
+      <View style={s.row}>
+        {LABEL_COLORS.map((color) => (
           <Pressable
-            key={c}
+            key={color}
             accessibilityRole="radio"
-            accessibilityLabel={`Colore ${c}`}
-            accessibilityState={{ selected: labelColor === c }}
-            onPress={() => setLabelColor(c)}
+            accessibilityLabel={`Colore ${color}`}
+            accessibilityState={{ selected: labelColor === color }}
+            onPress={() => setLabelColor(color)}
             style={{
               width: 44,
               height: 44,
               borderRadius: 22,
-              backgroundColor: c,
-              borderWidth: labelColor === c ? 4 : 0,
-              borderColor: '#000',
+              backgroundColor: color,
+              borderWidth: labelColor === color ? 4 : 0,
+              borderColor: c.text,
             }}
           />
         ))}
       </View>
-      <Text style={styles.label}>Note (facoltative)</Text>
+      <Text style={s.label}>Note (facoltative)</Text>
       <TextInput
         accessibilityLabel="Note"
-        style={[styles.input, styles.inputText]}
+        style={[s.input, s.inputText]}
         value={notes}
         onChangeText={setNotes}
         maxLength={200}
       />
-      <Text style={styles.label}>Ripetizione</Text>
-      <View style={styles.row}>
+      <Text style={s.label}>Ripetizione</Text>
+      <View style={s.row}>
         {REPEAT_OPTIONS.map((o) => (
           <Pressable
             key={o.value}
             accessibilityRole="radio"
             accessibilityState={{ selected: repeat === o.value }}
-            style={[styles.chip, repeat === o.value && styles.chipOn]}
+            style={[s.chip, repeat === o.value && s.chipOn]}
             onPress={() => setRepeat(o.value)}
           >
-            <Text style={{ color: repeat === o.value ? '#fff' : colors.text }}>{o.label}</Text>
+            <Text style={{ color: repeat === o.value ? c.onPrimary : c.text }}>{o.label}</Text>
           </Pressable>
         ))}
       </View>
       {mode === 'edit' && repeat !== 'none' && (
-        <Text style={{ color: colors.muted }}>La modifica vale per tutte le occorrenze della serie.</Text>
+        <Text style={{ color: c.muted }}>La modifica vale per tutte le occorrenze della serie.</Text>
       )}
-      <Text style={styles.label}>Promemoria</Text>
-      <View style={styles.row}>
+      <Text style={s.label}>Promemoria</Text>
+      <View style={s.row}>
         {REMINDER_OPTIONS.map((o) => (
           <Pressable
             key={o.minutes}
             accessibilityRole="radio"
             accessibilityState={{ selected: reminder === o.minutes }}
-            style={[styles.chip, reminder === o.minutes && styles.chipOn]}
+            style={[s.chip, reminder === o.minutes && s.chipOn]}
             onPress={() => setReminder(o.minutes)}
           >
-            <Text style={{ color: reminder === o.minutes ? '#fff' : colors.text }}>{o.label}</Text>
+            <Text style={{ color: reminder === o.minutes ? c.onPrimary : c.text }}>{o.label}</Text>
           </Pressable>
         ))}
       </View>
       {errors.map((e) => (
-        <Text key={e} style={styles.error} accessibilityRole="alert">
+        <Text key={e} style={s.error} accessibilityRole="alert">
           {e}
         </Text>
       ))}

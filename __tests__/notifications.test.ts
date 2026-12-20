@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { isRunningInExpoGo } from 'expo';
-import { getNotificationDiagnostics, refreshRecurringReminders, scheduleAppointment, scheduleMedicine, sendTestNotification, setupNotifications } from '../src/services/notifications';
+import { dismissPresentedFor, getNotificationDiagnostics, refreshRecurringReminders, scheduleAppointment, requestExactAlarms, scheduleFollowUps, scheduleMedicine, setupNotifications, silenceFollowUps } from '../src/services/notifications';
 
 jest.mock('expo', () => ({ isRunningInExpoGo: jest.fn() }));
 jest.mock('expo-notifications', () => ({
@@ -52,7 +52,7 @@ describe('refreshRecurringReminders', () => {
 });
 
 describe('suonerie personalizzate', () => {
-  const med = { id: 'm', name: 'X', source: 'manual' as const, time: '08:00', ringtone: 'chime' as const, notificationIds: [] };
+  const med = { id: 'm', name: 'X', source: 'manual' as const, time: '08:00', ringtone: 'chime' as const, notificationIds: [], followUpIds: [] };
   beforeEach(() => {
     jest.clearAllMocks();
     jest.replaceProperty(Platform, 'OS', 'android');
@@ -89,16 +89,89 @@ describe('suonerie personalizzate', () => {
 });
 
 describe('diagnostica', () => {
-  it('sendTestNotification pianifica una notifica TIME_INTERVAL', async () => {
-    const N = Notifications as unknown as { SchedulableTriggerInputTypes: Record<string, string> };
-    N.SchedulableTriggerInputTypes.TIME_INTERVAL = 'timeInterval';
-    jest.clearAllMocks();
-    await sendTestNotification(5);
-    const arg = (Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0];
-    expect(arg.trigger).toMatchObject({ type: 'timeInterval', seconds: 5 });
-  });
   it('getNotificationDiagnostics riporta permesso e conteggio', async () => {
     (Notifications as unknown as Record<string, jest.Mock>).getAllScheduledNotificationsAsync = jest.fn(async () => [{}, {}]);
-    expect(await getNotificationDiagnostics()).toEqual({ granted: true, pending: 2 });
+    expect(await getNotificationDiagnostics()).toEqual({ granted: true, pending: 2, exactAlarms: null });
+  });
+  it('su Android in una build vera riporta lo stato degli orari esatti', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    (isRunningInExpoGo as jest.Mock).mockReturnValue(false);
+    const N = Notifications as unknown as Record<string, jest.Mock>;
+    N.getAllScheduledNotificationsAsync = jest.fn(async () => []);
+    N.getExactAlarmPermissionsAsync = jest.fn(async () => ({ granted: false }));
+    N.requestExactAlarmPermissionsAsync = jest.fn(async () => ({ granted: true }));
+    expect((await getNotificationDiagnostics()).exactAlarms).toBe(false);
+    expect(await requestExactAlarms()).toBe(true);
+    expect(N.requestExactAlarmPermissionsAsync).toHaveBeenCalled();
+    jest.restoreAllMocks();
+  });
+  it('le notifiche dei farmaci usano alarmClock per non essere rimandate', async () => {
+    jest.clearAllMocks();
+    await scheduleMedicine({ id: 'm', name: 'X', source: 'manual', time: '08:00', ringtone: 'chime', notificationIds: [], followUpIds: [] });
+    expect((Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0].trigger.delivery).toBe('alarmClock');
+  });
+});
+
+describe('scheduleFollowUps', () => {
+  const med = { id: 'm', name: 'Aspirina', source: 'manual' as const, time: '08:00', ringtone: 'soft' as const, notificationIds: [], followUpIds: [] };
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.replaceProperty(Platform, 'OS', 'android');
+    (isRunningInExpoGo as jest.Mock).mockReturnValue(false);
+  });
+  afterEach(() => jest.restoreAllMocks());
+  it('pianifica le ripetizioni come notifiche DATE sul canale della suoneria', async () => {
+    const ids = await scheduleFollowUps(med, new Date(2027, 0, 10, 7, 0, 0));
+    expect(ids).toHaveLength(30);
+    const arg = (Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0];
+    expect(arg.trigger).toMatchObject({ type: 'date', channelId: 'reminder-soft' });
+    expect(arg.trigger.date).toEqual(new Date(2027, 0, 10, 8, 1, 0));
+    expect(arg.content.sound).toBe('soft.wav');
+    // Una suoneria breve a notifica, non in loop né a schermo intero: il loop vale solo per la notifica principale.
+    expect(arg.content.data).toEqual({ medicineId: 'm', followUp: true });
+  });
+  it('se il farmaco è già segnato assunta non pianifica le ripetizioni dell\'occorrenza già assunta', async () => {
+    const ids = await scheduleFollowUps(med, new Date(2027, 0, 10, 7, 0, 0), '2027-01-10T08:00');
+    expect(ids).toHaveLength(30);
+    expect((Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0].trigger.date).toEqual(new Date(2027, 0, 11, 8, 1, 0));
+  });
+  it('se una pianificazione fallisce annulla quelle già fatte e propaga l\'errore', async () => {
+    const N = Notifications as unknown as Record<string, jest.Mock>;
+    N.cancelScheduledNotificationAsync = jest.fn(async () => undefined);
+    (Notifications.scheduleNotificationAsync as jest.Mock).mockResolvedValueOnce('a').mockResolvedValueOnce('b').mockRejectedValueOnce(new Error('boom'));
+    await expect(scheduleFollowUps(med, new Date(2027, 0, 10, 7, 0, 0))).rejects.toThrow('boom');
+    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith('a');
+    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith('b');
+  });
+});
+
+describe('dismissPresentedFor', () => {
+  it('rimuove solo le notifiche consegnate del farmaco indicato', async () => {
+    const N = Notifications as unknown as Record<string, jest.Mock>;
+    N.getPresentedNotificationsAsync = jest.fn(async () => [
+      { request: { identifier: 'a', content: { data: { medicineId: 'm1' } } } },
+      { request: { identifier: 'b', content: { data: { medicineId: 'altro' } } } },
+      { request: { identifier: 'c', content: { data: null } } },
+    ]);
+    N.dismissNotificationAsync = jest.fn(async () => undefined);
+    await dismissPresentedFor('m1');
+    expect(N.dismissNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(N.dismissNotificationAsync).toHaveBeenCalledWith('a');
+  });
+});
+
+describe('silenceFollowUps', () => {
+  it('annulla solo le ripetizioni in coda del farmaco indicato, anche se gli id non sono salvati', async () => {
+    const N = Notifications as unknown as Record<string, jest.Mock>;
+    N.getAllScheduledNotificationsAsync = jest.fn(async () => [
+      { identifier: 'a', content: { data: { medicineId: 'm1', followUp: true } } },
+      { identifier: 'b', content: { data: { medicineId: 'm1' } } }, // la giornaliera principale: resta
+      { identifier: 'c', content: { data: { medicineId: 'altro', followUp: true } } },
+      { identifier: 'd', content: { data: null } },
+    ]);
+    N.cancelScheduledNotificationAsync = jest.fn(async () => undefined);
+    await silenceFollowUps('m1');
+    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledTimes(1);
+    expect(N.cancelScheduledNotificationAsync).toHaveBeenCalledWith('a');
   });
 });

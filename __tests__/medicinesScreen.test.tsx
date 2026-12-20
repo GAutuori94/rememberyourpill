@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { MedicinesScreen } from '../src/screens/MedicinesScreen';
 import * as storage from '../src/services/storage';
 import * as notif from '../src/services/notifications';
+import * as alarm from '../src/services/alarm';
 import type { Medicine } from '../src/domain/types';
 
 jest.mock('../src/services/storage', () => ({
@@ -13,8 +14,14 @@ jest.mock('../src/services/notifications', () => ({
   setupNotifications: jest.fn(async () => undefined),
   scheduleMedicine: jest.fn(async () => ['n-new']),
   cancelNotifications: jest.fn(async () => undefined),
-  getNotificationDiagnostics: jest.fn(async () => ({ granted: true, pending: 3 })),
-  sendTestNotification: jest.fn(async () => undefined),
+  getNotificationDiagnostics: jest.fn(async () => ({ granted: true, pending: 3, exactAlarms: null })),
+  silenceFollowUps: jest.fn(async () => undefined),
+  requestExactAlarms: jest.fn(async () => true),
+}));
+jest.mock('../src/services/alarm', () => ({
+  armFollowUps: jest.fn(async () => ['f-new']),
+  loadTaken: jest.fn(async () => ({})),
+  setTaken: jest.fn(async () => undefined),
 }));
 jest.mock('../src/services/catalog', () => ({
   loadCatalog: jest.fn(async () => ({ catalog: { generatedAt: '2027-01-01', source: 't', items: [] } })),
@@ -22,7 +29,7 @@ jest.mock('../src/services/catalog', () => ({
 jest.mock('../src/services/sound', () => ({ previewRingtone: jest.fn() }));
 
 const med: Medicine = {
-  id: 'm1', name: 'Tachipirina', source: 'manual', dosage: '1 cpr', time: '08:00', ringtone: 'chime', notificationIds: ['n-old'],
+  id: 'm1', name: 'Tachipirina', source: 'manual', dosage: '1 cpr', time: '08:00', ringtone: 'chime', notificationIds: ['n-old'], followUpIds: ['f-old'],
 };
 
 beforeEach(() => {
@@ -30,12 +37,53 @@ beforeEach(() => {
   (storage.loadMedicines as jest.Mock).mockResolvedValue([med]);
 });
 
-describe('MedicinesScreen diagnostica notifiche', () => {
-  it('mostra permesso e numero di notifiche pianificate e invia la notifica di prova', async () => {
+describe('MedicinesScreen stato notifiche', () => {
+  it('non mostra più la riga di stato delle notifiche né il pulsante di prova', async () => {
     await render(<MedicinesScreen />);
-    expect(await screen.findByText('Notifiche: permesso concesso · 3 pianificate')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Invia una notifica di prova tra 10 secondi'));
-    await waitFor(() => expect(notif.sendTestNotification).toHaveBeenCalled());
+    await screen.findByText('Aggiungi farmaco');
+    expect(screen.queryByLabelText('Stato notifiche')).toBeNull();
+    expect(screen.queryByText(/pianificate/)).toBeNull();
+    expect(screen.queryByText('Prova (10 s)')).toBeNull();
+  });
+});
+
+describe('MedicinesScreen flag assunta', () => {
+  it('la casella parte non spuntata, si spunta subito e segna il farmaco come assunta', async () => {
+    await render(<MedicinesScreen />);
+    const box = await screen.findByLabelText('Assunta: Tachipirina');
+    expect(box.props.accessibilityState.checked).toBe(false);
+    // Dopo il salvataggio lo stato riletto dal servizio è "assunta" (come farebbe il servizio reale).
+    (alarm.setTaken as jest.Mock).mockImplementationOnce(async () => {
+      (alarm.loadTaken as jest.Mock).mockResolvedValue({ m1: true });
+    });
+    await fireEvent.press(box);
+    expect(screen.getByLabelText('Assunta: Tachipirina').props.accessibilityState.checked).toBe(true);
+    await waitFor(() => expect(alarm.setTaken).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }), true));
+  });
+  it('se il farmaco risulta già assunta la casella è spuntata e un nuovo tocco la toglie', async () => {
+    (alarm.loadTaken as jest.Mock).mockResolvedValue({ m1: true });
+    await render(<MedicinesScreen />);
+    const box = await screen.findByLabelText('Assunta: Tachipirina');
+    await waitFor(() => expect(screen.getByLabelText('Assunta: Tachipirina').props.accessibilityState.checked).toBe(true));
+    await fireEvent.press(box);
+    await waitFor(() => expect(alarm.setTaken).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }), false));
+  });
+  it('se setTaken fallisce mostra l\'errore', async () => {
+    (alarm.setTaken as jest.Mock).mockRejectedValueOnce(new Error('boom'));
+    const alertSpy = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(() => undefined);
+    await render(<MedicinesScreen />);
+    await fireEvent.press(await screen.findByLabelText('Assunta: Tachipirina'));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Errore', 'boom'));
+  });
+});
+
+describe('MedicinesScreen orari esatti', () => {
+  it('se gli orari esatti non sono consentiti avvisa e permette di richiederli', async () => {
+    (notif.getNotificationDiagnostics as jest.Mock).mockResolvedValue({ granted: true, pending: 0, exactAlarms: false });
+    await render(<MedicinesScreen />);
+    expect(await screen.findByText(/Orari esatti non consentiti/)).toBeTruthy();
+    await fireEvent.press(screen.getByText('Consenti orari esatti'));
+    await waitFor(() => expect(notif.requestExactAlarms).toHaveBeenCalled());
   });
 });
 
@@ -51,8 +99,8 @@ describe('MedicinesScreen modifica/duplica', () => {
     await waitFor(() => expect(storage.saveMedicines).toHaveBeenCalled());
     const saved = (storage.saveMedicines as jest.Mock).mock.calls[0][0] as Medicine[];
     expect(saved).toHaveLength(1);
-    expect(saved[0]).toMatchObject({ id: 'm1', dosage: '2 cpr', ringtone: 'chime', notificationIds: ['n-new'] });
-    expect(notif.cancelNotifications).toHaveBeenCalledWith(['n-old']);
+    expect(saved[0]).toMatchObject({ id: 'm1', dosage: '2 cpr', ringtone: 'chime', notificationIds: ['n-new'], followUpIds: ['f-new'] });
+    expect(notif.cancelNotifications).toHaveBeenCalledWith(['n-old', 'f-old']);
   });
 
   it('Duplica crea una nuova voce e lascia intatta la notifica dell\'originale', async () => {
@@ -73,7 +121,7 @@ describe('MedicinesScreen modifica/duplica', () => {
     await fireEvent.press(screen.getByText('Salva'));
     expect(await screen.findByText('disco pieno')).toBeTruthy();
     expect(notif.cancelNotifications).toHaveBeenCalledTimes(1);
-    expect(notif.cancelNotifications).toHaveBeenCalledWith(['n-new']);
+    expect(notif.cancelNotifications).toHaveBeenCalledWith(['n-new', 'f-new']);
   });
 
   it('un nuovo farmaco parte con il form vuoto dopo una modifica annullata', async () => {

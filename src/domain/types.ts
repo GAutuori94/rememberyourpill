@@ -12,6 +12,8 @@ export type Medicine = {
   ringtone: RingtoneId;
   /** Id delle notifiche pianificate dall'OS, necessari per annullarle. */
   notificationIds: string[];
+  /** Notifiche di ripetizione (una al minuto) in coda per le prossime occorrenze. */
+  followUpIds: string[];
 };
 
 export type Repeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';

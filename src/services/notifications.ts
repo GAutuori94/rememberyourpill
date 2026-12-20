@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import type { Appointment, Medicine } from '../domain/types';
 import { upcomingReminders } from '../domain/recurrence';
+import { pendingFollowUps } from '../domain/alarm';
 import { RINGTONES, channelIdFor, soundFileFor } from '../domain/ringtones';
 import { parseTime } from '../domain/validation';
 import { customSoundsSupported } from './runtime';
@@ -50,12 +51,15 @@ export async function scheduleMedicine(m: Medicine): Promise<string[]> {
       title: 'È ora della medicina',
       body: m.dosage ? `${m.name} – ${m.dosage}` : m.name,
       sound: customSoundsSupported() ? soundFileFor(m.ringtone) : 'default',
+      data: { medicineId: m.id, insistent: true, fullScreen: true },
     },
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DAILY,
       hour,
       minute,
       channelId: channelIdFor(m.ringtone),
+      // setAlarmClock: Android non lo rimanda per il risparmio energetico (con permesso orari esatti). Mostra l'icona sveglia finché non scatta.
+      delivery: 'alarmClock',
     },
   });
   return [id];
@@ -108,27 +112,81 @@ export async function refreshRecurringReminders(list: Appointment[]): Promise<Ap
   return next;
 }
 
-export type NotificationDiagnostics = { granted: boolean; pending: number };
+export type NotificationDiagnostics = {
+  granted: boolean;
+  pending: number;
+  /** null se non applicabile (iOS, web, Expo Go, Android < 12). */
+  exactAlarms: boolean | null;
+};
+
+const exactAlarmsApplicable = () => Platform.OS === 'android' && customSoundsSupported();
 
 /** Stato reale lato sistema: serve a distinguere "non pianificata" da "pianificata ma non consegnata". */
 export async function getNotificationDiagnostics(): Promise<NotificationDiagnostics> {
-  if (!notificationsSupported) return { granted: false, pending: 0 };
-  const [perm, pending] = await Promise.all([
+  if (!notificationsSupported) return { granted: false, pending: 0, exactAlarms: null };
+  const [perm, pending, exact] = await Promise.all([
     Notifications.getPermissionsAsync(),
     Notifications.getAllScheduledNotificationsAsync(),
+    exactAlarmsApplicable() ? Notifications.getExactAlarmPermissionsAsync() : Promise.resolve(null),
   ]);
-  return { granted: perm.granted, pending: pending.length };
+  return { granted: perm.granted, pending: pending.length, exactAlarms: exact ? exact.granted : null };
 }
 
-/** Notifica immediata (tra `seconds`) per verificare che il telefono le consegni. */
-export async function sendTestNotification(seconds = 10): Promise<void> {
-  if (!notificationsSupported) throw new Error('Le notifiche non sono disponibili sul web.');
-  await Notifications.scheduleNotificationAsync({
-    content: { title: 'Notifica di prova', body: 'Le notifiche funzionano.', sound: 'default' },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-      seconds,
-      channelId: APPOINTMENT_CHANNEL,
-    },
-  });
+/** Apre la schermata di sistema per consentire gli orari esatti; l'utente decide lì. */
+export async function requestExactAlarms(): Promise<boolean> {
+  if (!exactAlarmsApplicable()) return true;
+  return (await Notifications.requestExactAlarmPermissionsAsync()).granted;
+}
+
+/** Toglie dal pannello le notifiche già consegnate del farmaco (es. quando l'allarme è già mostrato in app). */
+export async function dismissPresentedFor(medicineId: string): Promise<void> {
+  if (!notificationsSupported) return;
+  const presented = await Notifications.getPresentedNotificationsAsync();
+  await Promise.all(
+    presented
+      .filter((n) => (n.request.content.data as { medicineId?: string } | null)?.medicineId === medicineId)
+      .map((n) => Notifications.dismissNotificationAsync(n.request.identifier)),
+  );
+}
+
+/**
+ * Ripetizioni al minuto dopo l'orario del farmaco: una suoneria breve a notifica (non in loop), che continua
+ * finché l'utente non segna il farmaco come "assunta" nell'app.
+ */
+export async function scheduleFollowUps(m: Medicine, now: Date, takenKey?: string): Promise<string[]> {
+  if (!notificationsSupported) return [];
+  const ids: string[] = [];
+  try {
+    for (const date of pendingFollowUps(m.time, now, takenKey)) {
+      ids.push(
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: `Hai preso ${m.name}?`,
+            body: 'Apri l\'app e segna il farmaco come assunta per fermare i promemoria.',
+            sound: customSoundsSupported() ? soundFileFor(m.ringtone) : 'default',
+            data: { medicineId: m.id, followUp: true },
+          },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: channelIdFor(m.ringtone) },
+        }),
+      );
+    }
+  } catch (e) {
+    await cancelNotifications(ids); // niente ripetizioni parziali orfane
+    throw e;
+  }
+  return ids;
+}
+
+/** Annulla TUTTE le ripetizioni in coda del farmaco, cercate per `medicineId` (non solo per gli id salvati: niente orfane). */
+export async function silenceFollowUps(medicineId: string): Promise<void> {
+  if (!notificationsSupported) return;
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  await Promise.all(
+    scheduled
+      .filter((n) => {
+        const data = n.content.data as { medicineId?: string; followUp?: boolean } | null;
+        return data?.medicineId === medicineId && data.followUp === true;
+      })
+      .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier)),
+  );
 }
