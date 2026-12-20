@@ -1,4 +1,4 @@
-import { appointmentsOn, reminderDate, buildMarkedDates, sortAppointments } from '../src/domain/calendar';
+import { appointmentsOn, formatDate, reminderDate, buildMarkedDates, sortAppointments } from '../src/domain/calendar';
 import type { Appointment } from '../src/domain/types';
 
 const mk = (id: string, date: string, time: string, color = '#1565C0'): Appointment => ({
@@ -35,5 +35,12 @@ describe('reminderDate', () => {
   });
   it('un giorno prima', () => {
     expect(reminderDate('2027-03-10', '09:30', 1440).getDate()).toBe(9);
+  });
+});
+
+describe('formatDate', () => {
+  it('mostra la data in formato italiano senza cambiare quello interno', () => {
+    expect(formatDate('2026-12-20')).toBe('20/12/2026');
+    expect(formatDate('2027-01-05')).toBe('05/01/2027');
   });
 });

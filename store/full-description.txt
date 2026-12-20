@@ -1,0 +1,27 @@
+RememberYourPill ti aiuta a non dimenticare le medicine e le visite mediche.
+
+FARMACI
+• Cerca il farmaco nell'elenco dei medicinali autorizzati in Italia (dati aperti AIFA), oppure inseriscilo a mano se non c'è.
+• Scegli per ogni farmaco l'orario, il dosaggio e una suoneria diversa.
+• All'orario scatta un allarme che continua a suonare finché non lo spegni: puoi segnare il farmaco come "assunta" dalla scheda o direttamente dall'allarme.
+• Se non confermi, i promemoria si ripetono ogni minuto per i 30 minuti successivi.
+• Modifica o duplica un promemoria in un attimo.
+
+CALENDARIO VISITE
+• Segna gli appuntamenti con il medico, con tipo di visita, orario e note.
+• Assegna a ogni appuntamento un'etichetta colorata per riconoscerlo subito.
+• Ripetizione giornaliera, settimanale, mensile o annuale.
+• Promemoria prima della visita: 30 minuti, 1 ora o 1 giorno.
+
+COMODA E ACCESSIBILE
+• Tema chiaro e scuro automatico.
+• Pulsanti ampi e testi leggibili.
+
+LA TUA PRIVACY
+• Nessun account, nessuna pubblicità, nessun tracciamento.
+• I tuoi dati restano solo sul tuo telefono.
+
+AVVERTENZA
+RememberYourPill è un promemoria e non è un dispositivo medico. Non fornisce diagnosi né indicazioni terapeutiche e non sostituisce il parere del medico o del farmacista. L'elenco dei farmaci è informativo e può non essere aggiornato.
+
+Fonte dati farmaci: AIFA – Agenzia Italiana del Farmaco (licenza CC BY 4.0).

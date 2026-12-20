@@ -4,6 +4,7 @@ import { MedicinesScreen } from '../src/screens/MedicinesScreen';
 import * as storage from '../src/services/storage';
 import * as notif from '../src/services/notifications';
 import * as alarm from '../src/services/alarm';
+import { loadCatalog } from '../src/services/catalog';
 import type { Medicine } from '../src/domain/types';
 
 jest.mock('../src/services/storage', () => ({
@@ -134,11 +135,29 @@ describe('MedicinesScreen modifica/duplica', () => {
   });
 });
 
+describe('MedicinesScreen catalogo non caricabile', () => {
+  it('se il catalogo non si carica mostra l\'errore invece di un\'eccezione non gestita', async () => {
+    (loadCatalog as jest.Mock).mockRejectedValueOnce(new Error('Catalogo farmaci non valido'));
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await render(<MedicinesScreen />);
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Elenco farmaci non disponibile', 'Catalogo farmaci non valido'));
+    expect(screen.getByText('Aggiungi farmaco')).toBeTruthy(); // l'app resta utilizzabile (inserimento manuale)
+  });
+});
+
 describe('MedicinesScreen avvertenza', () => {
   it('mostra l\'avvertenza medica e la fonte dei dati AIFA', async () => {
     await render(<MedicinesScreen />);
     expect(await screen.findByLabelText('Avvertenza medica')).toBeTruthy();
     expect(screen.getByText(/non un dispositivo medico/)).toBeTruthy();
     expect(screen.getByText(/AIFA \(dati aperti, CC BY 4\.0\)/)).toBeTruthy();
+  });
+});
+
+describe('MedicinesScreen form nuovo farmaco', () => {
+  it('il campo nome ha un esempio come gli altri campi', async () => {
+    await render(<MedicinesScreen />);
+    await fireEvent.press(await screen.findByText('Aggiungi farmaco'));
+    expect(screen.getByLabelText('Nome farmaco').props.placeholder).toBe('es. Paracetamolo');
   });
 });

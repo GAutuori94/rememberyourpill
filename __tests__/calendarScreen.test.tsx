@@ -9,7 +9,7 @@ const today = (() => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 })();
 
-jest.mock('react-native-calendars', () => ({ Calendar: () => null }));
+jest.mock('react-native-calendars', () => ({ Calendar: () => null, LocaleConfig: { locales: {}, defaultLocale: '' } }));
 jest.mock('../src/services/storage', () => ({
   loadAppointments: jest.fn(),
   saveAppointments: jest.fn(async () => undefined),

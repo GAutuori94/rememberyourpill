@@ -49,9 +49,13 @@ export function MedicinesScreen() {
       } catch (e) {
         notify('Errore', errMsg(e));
       }
-      const state = await loadCatalog();
-      setCatalog(state.catalog);
-      setCatalogWarning(state.refreshError);
+      try {
+        const state = await loadCatalog();
+        setCatalog(state.catalog);
+        setCatalogWarning(state.refreshError);
+      } catch (e) {
+        notify('Elenco farmaci non disponibile', errMsg(e));
+      }
     })();
   }, []);
 
@@ -272,6 +276,7 @@ function MedicineForm({
       <Text style={s.label}>Nome (cerca nel catalogo AIFA o scrivilo a mano)</Text>
       <TextInput
         accessibilityLabel="Nome farmaco"
+        placeholder="es. Paracetamolo"
         style={[s.input, s.inputText]}
         value={name}
         onChangeText={(t) => {

@@ -57,3 +57,9 @@ export function normalizeAppointment(raw: Partial<Appointment> & Pick<Appointmen
     ...raw,
   };
 }
+
+/** Data per l'utente: "2026-12-20" → "20/12/2026". Il formato interno resta ISO. */
+export function formatDate(ymd: string): string {
+  const [y, m, d] = ymd.split('-');
+  return `${d}/${m}/${y}`;
+}

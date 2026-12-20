@@ -3,6 +3,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useTheme } from '../theme';
+import { formatDate } from '../domain/calendar';
 
 
 export function Button({
@@ -119,11 +120,11 @@ export function DateField({ value, onChange }: { value: string; onChange: (ymd: 
     <View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Data ${value}, tocca per cambiare`}
+        accessibilityLabel={`Data ${formatDate(value)}, tocca per cambiare`}
         onPress={() => setOpen((o) => !o)}
         style={s.input}
       >
-        <Text style={s.inputText}>{value}</Text>
+        <Text style={s.inputText}>{formatDate(value)}</Text>
       </Pressable>
       {open && <DateTimePicker value={new Date(y, mo - 1, d)} mode="date" onChange={handle} />}
     </View>

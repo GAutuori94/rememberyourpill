@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Calendar } from 'react-native-calendars';
+import '../calendarLocale';
 import type { Appointment, Repeat } from '../domain/types';
-import { DEFAULT_REMINDER_MINUTES, LABEL_COLORS, REMINDER_OPTIONS, appointmentsOn, buildMarkedDates } from '../domain/calendar';
+import { formatDate, DEFAULT_REMINDER_MINUTES, LABEL_COLORS, REMINDER_OPTIONS, appointmentsOn, buildMarkedDates } from '../domain/calendar';
 import { REPEAT_OPTIONS } from '../domain/recurrence';
 import { validateAppointment } from '../domain/validation';
 import { loadAppointments, newId, saveAppointments } from '../services/storage';
@@ -71,7 +72,7 @@ export function CalendarScreen() {
         data={day}
         keyExtractor={(a) => a.id}
         contentContainerStyle={{ gap: 10 }}
-        ListEmptyComponent={<Text style={{ color: c.muted }}>Nessun appuntamento il {selected}.</Text>}
+        ListEmptyComponent={<Text style={{ color: c.muted }}>Nessun appuntamento il {formatDate(selected)}.</Text>}
         renderItem={({ item }) => (
           <View style={[s.card, { borderLeftWidth: 8, borderLeftColor: item.labelColor }]}>
             <Text style={{ fontSize: 17, fontWeight: '700', color: c.text }}>
