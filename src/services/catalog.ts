@@ -1,0 +1,49 @@
+import { Platform } from 'react-native';
+import { Directory, File, Paths } from 'expo-file-system';
+import type { Catalog } from '../domain/types';
+import bundled from '../../assets/catalog.json';
+
+// URL del catalogo aggiornato ogni giorno dalla pipeline (vedi .github/workflows/update-catalog.yml).
+const REMOTE_URL = process.env.EXPO_PUBLIC_CATALOG_URL;
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 20_000;
+
+const cacheFile = () => new File(new Directory(Paths.document), 'catalog.json');
+
+function assertCatalog(value: unknown): Catalog {
+  const c = value as Partial<Catalog> | null;
+  if (!c || !Array.isArray(c.items) || c.items.length === 0 || typeof c.generatedAt !== 'string') {
+    throw new Error('Catalogo farmaci non valido');
+  }
+  return c as Catalog;
+}
+
+export type CatalogState = { catalog: Catalog; refreshError?: string };
+
+/** Cache locale se presente, altrimenti snapshot incluso nell'app; poi aggiorna in rete se scaduto. */
+export async function loadCatalog(): Promise<CatalogState> {
+  const useCache = Platform.OS !== 'web'; // expo-file-system non esiste sul web
+  const file = useCache ? cacheFile() : null;
+  let catalog: Catalog = assertCatalog(bundled);
+  if (file?.exists) {
+    try {
+      const cached = assertCatalog(JSON.parse(await file.text()));
+      if (Date.parse(cached.generatedAt) > Date.parse(catalog.generatedAt)) catalog = cached;
+    } catch {
+      file.delete(); // cache corrotta: si ricade sullo snapshot incluso
+    }
+  }
+  if (!REMOTE_URL || Date.now() - Date.parse(catalog.generatedAt) < MAX_AGE_MS) return { catalog };
+  try {
+    const res = await fetch(REMOTE_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const fresh = assertCatalog(await res.json());
+    if (file) {
+      if (!file.exists) file.create();
+      file.write(JSON.stringify(fresh));
+    }
+    return { catalog: fresh };
+  } catch (e) {
+    return { catalog, refreshError: e instanceof Error ? e.message : String(e) };
+  }
+}

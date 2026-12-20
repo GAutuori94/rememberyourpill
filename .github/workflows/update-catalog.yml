@@ -1,0 +1,27 @@
+# Rigenera ogni giorno il catalogo farmaci da AIFA e lo pubblica sul branch "catalog".
+# L'app lo legge da EXPO_PUBLIC_CATALOG_URL, es.:
+# https://raw.githubusercontent.com/<owner>/<repo>/catalog/catalog.json
+name: update-catalog
+on:
+  schedule: [{ cron: '30 4 * * *' }]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node --experimental-strip-types scripts/build-catalog.ts out/catalog.json
+      - name: Publish on catalog branch
+        run: |
+          git config user.name "catalog-bot"
+          git config user.email "catalog-bot@users.noreply.github.com"
+          git checkout --orphan catalog
+          git rm -rf . >/dev/null
+          cp out/catalog.json catalog.json
+          git add catalog.json
+          git commit -m "Catalogo AIFA $(date -u +%F)"
+          git push --force origin catalog
