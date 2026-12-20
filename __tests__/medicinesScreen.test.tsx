@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { MedicinesScreen } from '../src/screens/MedicinesScreen';
 import * as storage from '../src/services/storage';
@@ -70,7 +71,7 @@ describe('MedicinesScreen flag assunta', () => {
   });
   it('se setTaken fallisce mostra l\'errore', async () => {
     (alarm.setTaken as jest.Mock).mockRejectedValueOnce(new Error('boom'));
-    const alertSpy = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(() => undefined);
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     await render(<MedicinesScreen />);
     await fireEvent.press(await screen.findByLabelText('Assunta: Tachipirina'));
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Errore', 'boom'));

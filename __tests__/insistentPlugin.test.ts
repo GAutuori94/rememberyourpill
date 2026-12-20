@@ -54,7 +54,6 @@ describe('patch FLAG_INSISTENT', () => {
 
 describe('compilazione dal sorgente', () => {
   it('expo-notifications è compilato dal sorgente: l\'AAR precompilato ignorerebbe la patch', () => {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const pkg = require('../package.json') as { expo?: { autolinking?: { android?: { buildFromSource?: string[] } } } };
     expect(pkg.expo?.autolinking?.android?.buildFromSource).toContain('expo-notifications');
   });

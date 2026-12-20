@@ -1,4 +1,4 @@
-import { ALARM_WINDOW_MIN, FOLLOW_UP_COUNT, activeOccurrence, followUpsOf, nextOccurrence, occurrenceKey, pendingFollowUps } from '../src/domain/alarm';
+import { ALARM_WINDOW_MIN, FOLLOW_UP_COUNT, activeOccurrence, currentOccurrence, followUpsOf, isTaken, nextOccurrence, occurrenceKey, pendingFollowUps } from '../src/domain/alarm';
 
 const at = (d: number, h: number, m: number, s = 0) => new Date(2027, 0, d, h, m, s);
 
@@ -45,8 +45,6 @@ describe('alarm domain', () => {
     expect(p[0]).toEqual(at(11, 8, 1));
   });
 });
-
-import { currentOccurrence, isTaken } from '../src/domain/alarm';
 
 describe('assunta: occorrenza corrente e ripetizioni', () => {
   it('currentOccurrence: dopo l\'orario è quella di oggi, prima è quella di oggi (segnabile in anticipo)', () => {

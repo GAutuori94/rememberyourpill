@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { AlarmBanner } from '../src/components/AlarmBanner';
 import * as alarm from '../src/services/alarm';
@@ -45,7 +46,7 @@ describe('AlarmBanner', () => {
   it('se Assunta fallisce mostra l\'errore e il banner torna', async () => {
     (alarm.setTaken as jest.Mock).mockRejectedValueOnce(new Error('boom'));
     (alarm.findActiveAlarms as jest.Mock).mockResolvedValue([med]);
-    const alertSpy = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(() => undefined);
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     await render(<AlarmBanner />);
     await fireEvent.press(await screen.findByLabelText('Segna Tachipirina come assunta'));
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Errore', 'boom'));

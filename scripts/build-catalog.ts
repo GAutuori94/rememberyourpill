@@ -1,13 +1,11 @@
 // Uso: node --experimental-strip-types scripts/build-catalog.ts [output.json]
 // Scarica il registro AIFA (~80 MB, aggiornato ogni giorno) e produce un catalogo compatto per l'app.
-import { createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { createReadStream, createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createInterface } from 'node:readline';
-import { createReadStream } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { buildCatalog } from '../src/catalog/build.ts';
 
 const URL_AIFA = 'https://drive.aifa.gov.it/farmaci/confezioni_fornitura.csv';

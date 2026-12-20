@@ -57,9 +57,16 @@ export function MedicinesScreen() {
 
   // Il banner dell'allarme può segnare "assunta" mentre questa schermata è aperta: si riallinea periodicamente.
   useEffect(() => {
-    const timer = setInterval(() => loadMedicines().then(refreshTaken).catch(() => undefined), 5000);
+    let warned = false; // un solo avviso, non uno ogni 5 secondi
+    const timer = setInterval(() => {
+      loadMedicines()
+        .then(refreshTaken)
+        .catch((e) => {
+          if (!warned) notify('Errore', errMsg(e));
+          warned = true;
+        });
+    }, 5000);
     return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /**
@@ -119,7 +126,7 @@ export function MedicinesScreen() {
     <View style={{ flex: 1, padding: 16, gap: 12 }}>
       {catalogWarning && (
         <Text style={s.error} accessibilityRole="alert">
-          Catalogo non aggiornato ({catalogWarning}). Uso l'ultima versione disponibile.
+          Catalogo non aggiornato ({catalogWarning}). Uso l’ultima versione disponibile.
         </Text>
       )}
       <FullScreenHint />

@@ -55,7 +55,7 @@ export default function App() {
       </View>
       {!notificationsSupported && (
         <Text accessibilityRole="alert" style={{ backgroundColor: c.warnBg, color: c.warnText, padding: 10 }}>
-          Anteprima web: i promemoria non vengono pianificati. Per notifiche e suonerie usa l'app su telefono.
+          Anteprima web: i promemoria non vengono pianificati. Per notifiche e suonerie usa l’app su telefono.
         </Text>
       )}
       {isExpoGo() && (

@@ -1,13 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
 import { armFollowUps, rearmAllFollowUps, setTaken } from '../src/services/alarm';
 import { FOLLOW_UP_COUNT } from '../src/domain/alarm';
 import { loadMedicines, saveMedicines } from '../src/services/storage';
 import { scheduleMedicine } from '../src/services/notifications';
 import type { Medicine } from '../src/domain/types';
 
-jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('expo', () => ({ isRunningInExpoGo: () => false }));
 
 type Req = { content: { data?: Record<string, unknown> }; trigger: { type: string; date?: Date } };

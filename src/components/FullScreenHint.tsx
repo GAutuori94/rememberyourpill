@@ -25,8 +25,8 @@ export function FullScreenHint() {
   return (
     <View style={{ backgroundColor: c.warnBg, borderRadius: 16, padding: 12, gap: 8 }}>
       <Text style={{ color: c.warnText }}>
-        Per far comparire l'allarme a schermo intero quando il telefono è bloccato, apri le impostazioni dell'app e abilita
-        "Notifiche a schermo intero" (Notifiche → Altre impostazioni, o Permessi speciali).
+        Per far comparire l’allarme a schermo intero quando il telefono è bloccato, apri le impostazioni dell’app e abilita
+        “Notifiche a schermo intero” (Notifiche → Altre impostazioni, o Permessi speciali).
       </Text>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Button title="Apri impostazioni" variant="secondary" onPress={() => Linking.openSettings().catch((e) => notify('Errore', errMsg(e)))} />
