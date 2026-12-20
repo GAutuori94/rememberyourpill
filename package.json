@@ -43,7 +43,8 @@
     "typecheck": "tsc --noEmit",
     "build:catalog": "node --experimental-strip-types scripts/build-catalog.ts",
     "build:ringtones": "node scripts/generate-ringtones.mjs",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "build:privacy": "node --experimental-strip-types scripts/generate-privacy-page.ts"
   },
   "private": true,
   "jest": {

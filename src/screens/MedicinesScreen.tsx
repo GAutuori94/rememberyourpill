@@ -20,6 +20,7 @@ import { previewRingtone } from '../services/sound';
 import { confirmAction, notify } from '../components/dialog';
 import { Button, FormModal, TimeField } from '../components/ui';
 import { FullScreenHint } from '../components/FullScreenHint';
+import { PrivacyModal } from '../components/PrivacyModal';
 import { useTheme } from '../theme';
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -36,6 +37,7 @@ export function MedicinesScreen() {
     loadTaken(meds)
       .then(setTakenState)
       .catch((e) => notify('Errore', errMsg(e)));
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [editor, setEditor] = useState<{ mode: 'new' | 'edit' | 'copy'; source?: Medicine } | null>(null);
 
   useEffect(() => {
@@ -156,9 +158,19 @@ export function MedicinesScreen() {
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ gap: 10 }}
         ListFooterComponent={
-          <Text style={{ color: c.muted, fontSize: 12, marginTop: 8 }} accessibilityLabel="Avvertenza medica">
-            Promemoria, non un dispositivo medico: non sostituisce il parere del medico. Elenco farmaci: AIFA (dati aperti, CC BY 4.0).
-          </Text>
+          <View style={{ marginTop: 8, gap: 4 }}>
+            <Text style={{ color: c.muted, fontSize: 12 }} accessibilityLabel="Avvertenza medica">
+              Promemoria, non un dispositivo medico: non sostituisce il parere del medico. Elenco farmaci: AIFA (dati aperti, CC BY 4.0).
+            </Text>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Apri l’informativa sulla privacy"
+              onPress={() => setPrivacyOpen(true)}
+              style={{ minHeight: 44, justifyContent: 'center' }}
+            >
+              <Text style={{ color: c.primary, fontSize: 14, textDecorationLine: 'underline' }}>Informativa sulla privacy</Text>
+            </Pressable>
+          </View>
         }
         ListEmptyComponent={<Text style={{ color: c.muted }}>Nessun farmaco. Aggiungine uno per attivare i promemoria.</Text>}
         renderItem={({ item }) => (
@@ -200,6 +212,7 @@ export function MedicinesScreen() {
           </View>
         )}
       />
+      <PrivacyModal visible={privacyOpen} onClose={() => setPrivacyOpen(false)} />
       <Button title="Aggiungi farmaco" onPress={() => setEditor({ mode: 'new' })} />
       {editor && (
         <MedicineForm

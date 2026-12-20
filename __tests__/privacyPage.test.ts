@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import app from '../app.json';
+import { PRIVACY_POLICY_URL } from '../src/config';
 
 const html = readFileSync('docs/index.html', 'utf8');
 const manifestPermissions = app.expo.android.permissions;
@@ -27,5 +28,8 @@ describe('informativa sulla privacy', () => {
   });
   it('indica un contatto per la privacy (segnaposto o indirizzo email)', () => {
     expect(html).toMatch(/\[INSERIRE EMAIL DI CONTATTO\]|[\w.+-]+@[\w-]+\.[\w.]+/);
+  });
+  it('l\'indirizzo usato nell\'app coincide con quello indicato negli appunti per Play Console', () => {
+    expect(readFileSync('store/data-safety.md', 'utf8')).toContain(PRIVACY_POLICY_URL);
   });
 });

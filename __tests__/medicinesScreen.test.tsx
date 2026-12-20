@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { MedicinesScreen } from '../src/screens/MedicinesScreen';
 import * as storage from '../src/services/storage';
@@ -159,5 +159,26 @@ describe('MedicinesScreen form nuovo farmaco', () => {
     await render(<MedicinesScreen />);
     await fireEvent.press(await screen.findByText('Aggiungi farmaco'));
     expect(screen.getByLabelText('Nome farmaco').props.placeholder).toBe('es. Paracetamolo');
+  });
+});
+
+describe('MedicinesScreen informativa sulla privacy', () => {
+  it('il link in fondo alla lista apre l\'informativa dentro l\'app', async () => {
+    await render(<MedicinesScreen />);
+    await fireEvent.press(await screen.findByLabelText('Apri l’informativa sulla privacy'));
+    expect(await screen.findByText('RememberYourPill – Informativa sulla privacy')).toBeTruthy();
+    expect(screen.getByText('In sintesi')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Chiudi'));
+    await waitFor(() => expect(screen.queryByText('In sintesi')).toBeNull());
+  });
+  it('dall\'informativa si apre la versione online; se fallisce mostra l\'errore', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('nessun browser'));
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await render(<MedicinesScreen />);
+    await fireEvent.press(await screen.findByLabelText('Apri l’informativa sulla privacy'));
+    await fireEvent.press(await screen.findByText('Apri la versione online'));
+    expect(open).toHaveBeenCalledWith('https://gautuori94.github.io/rememberyourpill/');
+    await fireEvent.press(screen.getByText('Apri la versione online'));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Impossibile aprire il link', 'nessun browser'));
   });
 });
