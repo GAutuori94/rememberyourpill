@@ -7,14 +7,26 @@ import bundled from '../../assets/catalog.json';
 const REMOTE_URL = process.env.EXPO_PUBLIC_CATALOG_URL;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 20_000;
+// Limiti difensivi: il catalogo arriva dalla rete e non deve poter esaurire memoria o spazio.
+const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_ITEMS = 100_000;
+const MAX_FIELD = 300;
 
 const cacheFile = () => new File(new Directory(Paths.document), 'catalog.json');
 
+const isField = (v: unknown): v is string => typeof v === 'string' && v.length <= MAX_FIELD;
+
 function assertCatalog(value: unknown): Catalog {
   const c = value as Partial<Catalog> | null;
-  if (!c || !Array.isArray(c.items) || c.items.length === 0 || typeof c.generatedAt !== 'string') {
-    throw new Error('Catalogo farmaci non valido');
-  }
+  const valid =
+    !!c &&
+    typeof c.generatedAt === 'string' &&
+    !Number.isNaN(Date.parse(c.generatedAt)) &&
+    Array.isArray(c.items) &&
+    c.items.length > 0 &&
+    c.items.length <= MAX_ITEMS &&
+    c.items.every((i) => !!i && isField(i.n) && i.n.length > 0 && isField(i.p) && isField(i.f) && isField(i.a));
+  if (!valid) throw new Error('Catalogo farmaci non valido');
   return c as Catalog;
 }
 
@@ -33,10 +45,14 @@ export async function loadCatalog(): Promise<CatalogState> {
       file.delete(); // cache corrotta: si ricade sullo snapshot incluso
     }
   }
+  if (REMOTE_URL && !REMOTE_URL.startsWith('https://')) {
+    return { catalog, refreshError: 'URL del catalogo non sicuro: serve https' };
+  }
   if (!REMOTE_URL || Date.now() - Date.parse(catalog.generatedAt) < MAX_AGE_MS) return { catalog };
   try {
     const res = await fetch(REMOTE_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (Number(res.headers?.get('content-length') ?? 0) > MAX_BYTES) throw new Error('Catalogo troppo grande');
     const fresh = assertCatalog(await res.json());
     if (file) {
       if (!file.exists) file.create();

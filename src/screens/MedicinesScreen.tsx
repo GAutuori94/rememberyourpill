@@ -151,6 +151,11 @@ export function MedicinesScreen() {
         data={list}
         keyExtractor={(m) => m.id}
         contentContainerStyle={{ gap: 10 }}
+        ListFooterComponent={
+          <Text style={{ color: c.muted, fontSize: 12, marginTop: 8 }} accessibilityLabel="Avvertenza medica">
+            Promemoria, non un dispositivo medico: non sostituisce il parere del medico. Elenco farmaci: AIFA (dati aperti, CC BY 4.0).
+          </Text>
+        }
         ListEmptyComponent={<Text style={{ color: c.muted }}>Nessun farmaco. Aggiungine uno per attivare i promemoria.</Text>}
         renderItem={({ item }) => (
           <View style={s.card}>

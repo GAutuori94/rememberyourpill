@@ -8,8 +8,22 @@
     },
     "preview": {
       "distribution": "internal",
-      "android": { "buildType": "apk" }
+      "android": { "buildType": "apk" },
+      "env": {
+        "EXPO_PUBLIC_CATALOG_URL": "https://raw.githubusercontent.com/GAutuori94/rememberyourpill/catalog/catalog.json"
+      }
     },
-    "production": { "autoIncrement": true }
+    "production": {
+      "autoIncrement": true,
+      "android": { "buildType": "app-bundle" },
+      "env": {
+        "EXPO_PUBLIC_CATALOG_URL": "https://raw.githubusercontent.com/GAutuori94/rememberyourpill/catalog/catalog.json"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "android": { "track": "internal", "releaseStatus": "draft" }
+    }
   }
 }

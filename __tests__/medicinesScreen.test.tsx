@@ -133,3 +133,12 @@ describe('MedicinesScreen modifica/duplica', () => {
     expect(screen.getByLabelText('Nome farmaco').props.value).toBe('');
   });
 });
+
+describe('MedicinesScreen avvertenza', () => {
+  it('mostra l\'avvertenza medica e la fonte dei dati AIFA', async () => {
+    await render(<MedicinesScreen />);
+    expect(await screen.findByLabelText('Avvertenza medica')).toBeTruthy();
+    expect(screen.getByText(/non un dispositivo medico/)).toBeTruthy();
+    expect(screen.getByText(/AIFA \(dati aperti, CC BY 4\.0\)/)).toBeTruthy();
+  });
+});
