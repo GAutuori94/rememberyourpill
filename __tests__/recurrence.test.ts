@@ -1,4 +1,4 @@
-import { nthOccurrence, occurrencesInRange, occursOn, upcomingReminders } from '../src/domain/recurrence';
+import { REMINDER_AT_TIME, nthOccurrence, occurrencesInRange, occursOn, upcomingReminders } from '../src/domain/recurrence';
 import { appointmentsOn, buildMarkedDates, normalizeAppointment } from '../src/domain/calendar';
 import { validateAppointment } from '../src/domain/validation';
 import type { Appointment } from '../src/domain/types';
@@ -73,6 +73,16 @@ describe('integrazione calendario', () => {
 });
 
 describe('upcomingReminders', () => {
+  it("con REMINDER_AT_TIME il promemoria è all'orario esatto (e nel passato non c'è)", () => {
+    const at = upcomingReminders({ date: '2027-01-11', time: '10:00', repeat: 'none', reminderMinutes: REMINDER_AT_TIME }, now);
+    expect(at).toEqual([new Date(2027, 0, 11, 10, 0, 0)]);
+    expect(upcomingReminders({ date: '2027-01-09', time: '10:00', repeat: 'none', reminderMinutes: REMINDER_AT_TIME }, now)).toEqual([]);
+  });
+  it("con REMINDER_AT_TIME le serie ripetute pianificano all'orario di ogni occorrenza", () => {
+    const r = upcomingReminders({ date: '2027-01-05', time: '10:00', repeat: 'weekly', reminderMinutes: REMINDER_AT_TIME }, now);
+    expect(r.every((d) => d.getHours() === 10 && d.getMinutes() === 0)).toBe(true);
+    expect(r.length).toBeGreaterThan(0);
+  });
   const now = new Date(2027, 0, 10, 12, 0, 0); // 10 gen 2027 12:00
   it('non ripetuto nel passato: nessuno; nel futuro: uno', () => {
     expect(upcomingReminders({ date: '2027-01-09', time: '10:00', repeat: 'none', reminderMinutes: 60 }, now)).toEqual([]);

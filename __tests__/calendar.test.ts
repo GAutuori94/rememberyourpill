@@ -1,4 +1,5 @@
-import { appointmentsOn, formatDate, reminderDate, buildMarkedDates, sortAppointments } from '../src/domain/calendar';
+import { REMINDER_AT_TIME } from '../src/domain/recurrence';
+import { REMINDER_OPTIONS, appointmentsOn, formatDate, reminderDate, buildMarkedDates, sortAppointments } from '../src/domain/calendar';
 import type { Appointment } from '../src/domain/types';
 
 const mk = (id: string, date: string, time: string, color = '#1565C0'): Appointment => ({
@@ -24,7 +25,18 @@ describe('calendar', () => {
   });
 });
 
+describe('REMINDER_OPTIONS', () => {
+  it("offre \"all'orario dell'appuntamento\" distinta da \"Nessuno\"", () => {
+    expect(REMINDER_OPTIONS.find((o) => o.minutes === REMINDER_AT_TIME)?.label).toBe("All'orario dell'appuntamento");
+    expect(REMINDER_OPTIONS.find((o) => o.minutes === 0)?.label).toBe('Nessuno');
+  });
+});
+
 describe('reminderDate', () => {
+  it("con REMINDER_AT_TIME coincide con l'orario dell'appuntamento", () => {
+    const d = reminderDate('2027-03-10', '09:30', REMINDER_AT_TIME);
+    expect([d.getDate(), d.getHours(), d.getMinutes()]).toEqual([10, 9, 30]);
+  });
   it('sottrae i minuti di anticipo', () => {
     const d = reminderDate('2027-03-10', '09:30', 60);
     expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()]).toEqual([2027, 2, 10, 8, 30]);

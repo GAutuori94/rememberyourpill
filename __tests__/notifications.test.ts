@@ -37,6 +37,14 @@ describe('scheduleAppointment', () => {
     expect(arg.trigger.date.getHours()).toBe(9);
     expect(arg.content.title).toContain('Cardiologo');
   });
+  it('è un allarme come i farmaci: canale ALARM, alarmClock, insistente e a schermo intero', async () => {
+    (isRunningInExpoGo as jest.Mock).mockReturnValue(false);
+    await scheduleAppointment({ ...base, date: future });
+    const arg = (Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0];
+    expect(arg.trigger).toMatchObject({ channelId: 'alarm-classic', delivery: 'alarmClock' });
+    expect(arg.content.data).toEqual({ insistent: true, fullScreen: true });
+    expect(arg.content.sound).toBe('classic.wav');
+  });
 });
 
 describe('refreshRecurringReminders', () => {
@@ -94,10 +102,10 @@ describe('suonerie personalizzate', () => {
     expect((Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0].trigger.channelId).toBe('alarm-chime');
   });
 
-  it('deleteLegacyChannels elimina i quattro vecchi canali reminder-*', async () => {
+  it('deleteLegacyChannels elimina i vecchi canali reminder-* e appointments', async () => {
     await deleteLegacyChannels();
     const ids = (Notifications.deleteNotificationChannelAsync as jest.Mock).mock.calls.map(([id]) => id).sort();
-    expect(ids).toEqual(['reminder-chime', 'reminder-classic', 'reminder-pulse', 'reminder-soft']);
+    expect(ids).toEqual(['appointments', 'reminder-chime', 'reminder-classic', 'reminder-pulse', 'reminder-soft']);
   });
 
   it('propaga l\'errore se la creazione di un canale fallisce', async () => {

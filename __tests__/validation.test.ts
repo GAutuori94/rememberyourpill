@@ -27,5 +27,6 @@ describe('validation', () => {
     expect(validateAppointment({ ...ok, labelColor: 'blue' })).toHaveLength(1);
     expect(validateAppointment({ ...ok, doctorType: '', date: '2027-02-30' })).toHaveLength(2);
     expect(validateAppointment({ ...ok, reminderMinutes: 7 })).toHaveLength(1);
+    expect(validateAppointment({ ...ok, reminderMinutes: -1 })).toEqual([]);
   });
 });

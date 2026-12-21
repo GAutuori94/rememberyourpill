@@ -3,7 +3,7 @@ import * as Notifications from 'expo-notifications';
 import type { Appointment, Medicine } from '../domain/types';
 import { upcomingReminders } from '../domain/recurrence';
 import { pendingFollowUps } from '../domain/alarm';
-import { RINGTONES, channelIdFor, legacyChannelIdFor, soundFileFor } from '../domain/ringtones';
+import { DEFAULT_RINGTONE, RINGTONES, channelIdFor, legacyChannelIdFor, soundFileFor } from '../domain/ringtones';
 import { parseTime } from '../domain/validation';
 import { customSoundsSupported } from './runtime';
 
@@ -18,15 +18,13 @@ if (notificationsSupported) Notifications.setNotificationHandler({
   }),
 });
 
-const APPOINTMENT_CHANNEL = 'appointments';
+/** Canale pre-ALARM degli appuntamenti: sostituito dal canale `alarm-classic` (vedi deleteLegacyChannels). */
+const LEGACY_APPOINTMENT_CHANNEL = 'appointments';
+const APPOINTMENT_CHANNEL = channelIdFor(DEFAULT_RINGTONE);
 
 export async function setupNotifications(): Promise<void> {
   if (!notificationsSupported) return;
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(APPOINTMENT_CHANNEL, {
-      name: 'Appuntamenti medici',
-      importance: Notifications.AndroidImportance.HIGH,
-    });
     for (const r of RINGTONES) {
       await Notifications.setNotificationChannelAsync(channelIdFor(r.id), {
         name: `Promemoria – ${r.label}`,
@@ -47,10 +45,11 @@ export async function setupNotifications(): Promise<void> {
   if (!req.granted) throw new Error('Permesso notifiche negato: i promemoria non suoneranno.');
 }
 
-/** Elimina i canali `reminder-*` (audio come notifica, muti in silenzioso) sostituiti dai canali `alarm-*`. */
+/** Elimina i canali `reminder-*` e `appointments` (audio come notifica, muti in silenzioso) sostituiti dai canali `alarm-*`. */
 export async function deleteLegacyChannels(): Promise<void> {
   if (Platform.OS !== 'android') return;
   for (const r of RINGTONES) await Notifications.deleteNotificationChannelAsync(legacyChannelIdFor(r.id));
+  await Notifications.deleteNotificationChannelAsync(LEGACY_APPOINTMENT_CHANNEL);
 }
 
 /** Pianifica una notifica giornaliera ricorrente e restituisce gli id per poterla annullare. */
@@ -95,8 +94,11 @@ export async function scheduleAppointment(
           content: {
             title: `Appuntamento: ${a.doctorType}`,
             body: `Alle ${a.time}${a.labelName ? ` – ${a.labelName}` : ''}`,
+            sound: customSoundsSupported() ? soundFileFor(DEFAULT_RINGTONE) : 'default',
+            // Come i farmaci: suona in loop finché non la tocchi/rimuovi, a schermo intero, anche in silenzioso (canale ALARM).
+            data: { insistent: true, fullScreen: true },
           },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: APPOINTMENT_CHANNEL },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: APPOINTMENT_CHANNEL, delivery: 'alarmClock' },
         }),
       );
     }

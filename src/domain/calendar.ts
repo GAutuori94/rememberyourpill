@@ -1,10 +1,11 @@
 import type { Appointment } from './types';
-import { occurrencesInRange, occursOn } from './recurrence';
+import { REMINDER_AT_TIME, occurrencesInRange, occursOn } from './recurrence';
 
 export const LABEL_COLORS = ['#D32F2F', '#E65100', '#F9A825', '#2E7D32', '#00838F', '#1565C0', '#6A1B9A', '#AD1457'];
 
 export const REMINDER_OPTIONS = [
   { minutes: 0, label: 'Nessuno' },
+  { minutes: REMINDER_AT_TIME, label: "All'orario dell'appuntamento" },
   { minutes: 30, label: '30 minuti prima' },
   { minutes: 60, label: '1 ora prima' },
   { minutes: 1440, label: '1 giorno prima' },

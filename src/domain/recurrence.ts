@@ -1,10 +1,13 @@
 import type { Appointment, Repeat } from './types';
 
 /** Istante del promemoria (ora locale del dispositivo). */
+/** Valore di `reminderMinutes` per il promemoria esattamente all'orario dell'appuntamento (0 resta "nessun promemoria", per i dati già salvati). */
+export const REMINDER_AT_TIME = -1;
+
 export function reminderDate(date: string, time: string, minutesBefore: number): Date {
   const [y, mo, d] = date.split('-').map(Number);
   const [h, mi] = time.split(':').map(Number);
-  return new Date(y, mo - 1, d, h, mi - minutesBefore, 0, 0);
+  return new Date(y, mo - 1, d, h, mi - Math.max(0, minutesBefore), 0, 0);
 }
 
 export const REPEAT_OPTIONS: { value: Repeat; label: string; summary: string }[] = [
@@ -97,7 +100,7 @@ export function upcomingReminders(
   now: Date,
   count = REMINDER_WINDOW[a.repeat],
 ): Date[] {
-  if (a.reminderMinutes <= 0) return [];
+  if (a.reminderMinutes === 0) return [];
   const out: Date[] = [];
   if (a.repeat === 'none') {
     const at = reminderDate(a.date, a.time, a.reminderMinutes);
