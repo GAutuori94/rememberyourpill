@@ -9,6 +9,7 @@ import { notificationsSupported, refreshRecurringReminders } from './src/service
 import { loadAppointments, saveAppointments } from './src/services/storage';
 import { AlarmBanner } from './src/components/AlarmBanner';
 import { rearmAllFollowUps } from './src/services/alarm';
+import { migrateToAlarmChannels } from './src/services/channelMigration';
 import { isExpoGo } from './src/services/runtime';
 import { notify } from './src/components/dialog';
 
@@ -25,6 +26,7 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
+        await migrateToAlarmChannels();
         await rearmAllFollowUps();
         const list = await loadAppointments();
         if (list.some((a) => a.repeat !== 'none')) await saveAppointments(await refreshRecurringReminders(list));

@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { isRunningInExpoGo } from 'expo';
-import { dismissPresentedFor, getNotificationDiagnostics, refreshRecurringReminders, scheduleAppointment, requestExactAlarms, scheduleFollowUps, scheduleMedicine, setupNotifications, silenceFollowUps } from '../src/services/notifications';
+import { deleteLegacyChannels, dismissPresentedFor, getNotificationDiagnostics, refreshRecurringReminders, scheduleAppointment, requestExactAlarms, scheduleFollowUps, scheduleMedicine, setupNotifications, silenceFollowUps } from '../src/services/notifications';
 
 jest.mock('expo', () => ({ isRunningInExpoGo: jest.fn() }));
 jest.mock('expo-notifications', () => ({
@@ -9,7 +9,10 @@ jest.mock('expo-notifications', () => ({
   scheduleNotificationAsync: jest.fn(async () => 'nid-1'),
   SchedulableTriggerInputTypes: { DATE: 'date', DAILY: 'daily' },
   AndroidImportance: { HIGH: 4 },
+  AndroidAudioUsage: { ALARM: 4 },
+  AndroidAudioContentType: { SONIFICATION: 4 },
   setNotificationChannelAsync: jest.fn(async () => undefined),
+  deleteNotificationChannelAsync: jest.fn(async () => undefined),
   getPermissionsAsync: jest.fn(async () => ({ granted: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
 }));
@@ -62,7 +65,7 @@ describe('suonerie personalizzate', () => {
   it('in Expo Go i canali Android non hanno la chiave sound (suono predefinito, niente NPE nativo)', async () => {
     (isRunningInExpoGo as jest.Mock).mockReturnValue(true);
     await setupNotifications();
-    const calls = (Notifications.setNotificationChannelAsync as jest.Mock).mock.calls.filter(([id]) => id.startsWith('reminder-'));
+    const calls = (Notifications.setNotificationChannelAsync as jest.Mock).mock.calls.filter(([id]) => id.startsWith('alarm-'));
     expect(calls).toHaveLength(4);
     for (const [, cfg] of calls) expect(Object.keys(cfg)).not.toContain('sound');
     await scheduleMedicine(med);
@@ -73,12 +76,28 @@ describe('suonerie personalizzate', () => {
     (isRunningInExpoGo as jest.Mock).mockReturnValue(false);
     await setupNotifications();
     const sounds = (Notifications.setNotificationChannelAsync as jest.Mock).mock.calls
-      .filter(([id]) => id.startsWith('reminder-'))
+      .filter(([id]) => id.startsWith('alarm-'))
       .map(([, cfg]) => cfg.sound)
       .sort();
     expect(sounds).toEqual(['chime.wav', 'classic.wav', 'pulse.wav', 'soft.wav']);
     await scheduleMedicine(med);
     expect((Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0].content.sound).toBe('chime.wav');
+  });
+
+  it('i canali dei farmaci usano lo stream ALARM così suonano anche in silenzioso/vibrazione', async () => {
+    (isRunningInExpoGo as jest.Mock).mockReturnValue(false);
+    await setupNotifications();
+    const calls = (Notifications.setNotificationChannelAsync as jest.Mock).mock.calls.filter(([id]) => id.startsWith('alarm-'));
+    expect(calls).toHaveLength(4);
+    for (const [, cfg] of calls) expect(cfg.audioAttributes).toEqual({ usage: 4, contentType: 4 });
+    await scheduleMedicine(med);
+    expect((Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0].trigger.channelId).toBe('alarm-chime');
+  });
+
+  it('deleteLegacyChannels elimina i quattro vecchi canali reminder-*', async () => {
+    await deleteLegacyChannels();
+    const ids = (Notifications.deleteNotificationChannelAsync as jest.Mock).mock.calls.map(([id]) => id).sort();
+    expect(ids).toEqual(['reminder-chime', 'reminder-classic', 'reminder-pulse', 'reminder-soft']);
   });
 
   it('propaga l\'errore se la creazione di un canale fallisce', async () => {
@@ -124,7 +143,7 @@ describe('scheduleFollowUps', () => {
     const ids = await scheduleFollowUps(med, new Date(2027, 0, 10, 7, 0, 0));
     expect(ids).toHaveLength(30);
     const arg = (Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0];
-    expect(arg.trigger).toMatchObject({ type: 'date', channelId: 'reminder-soft' });
+    expect(arg.trigger).toMatchObject({ type: 'date', channelId: 'alarm-soft' });
     expect(arg.trigger.date).toEqual(new Date(2027, 0, 10, 8, 1, 0));
     expect(arg.content.sound).toBe('soft.wav');
     // Una suoneria breve a notifica, non in loop né a schermo intero: il loop vale solo per la notifica principale.

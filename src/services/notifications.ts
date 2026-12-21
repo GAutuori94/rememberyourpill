@@ -3,7 +3,7 @@ import * as Notifications from 'expo-notifications';
 import type { Appointment, Medicine } from '../domain/types';
 import { upcomingReminders } from '../domain/recurrence';
 import { pendingFollowUps } from '../domain/alarm';
-import { RINGTONES, channelIdFor, soundFileFor } from '../domain/ringtones';
+import { RINGTONES, channelIdFor, legacyChannelIdFor, soundFileFor } from '../domain/ringtones';
 import { parseTime } from '../domain/validation';
 import { customSoundsSupported } from './runtime';
 
@@ -31,6 +31,11 @@ export async function setupNotifications(): Promise<void> {
       await Notifications.setNotificationChannelAsync(channelIdFor(r.id), {
         name: `Promemoria – ${r.label}`,
         importance: Notifications.AndroidImportance.HIGH,
+        // Stream ALARM come la sveglia di sistema: suona anche con telefono in silenzioso/vibrazione e in "Non disturbare" (le sveglie sono ammesse).
+        audioAttributes: {
+          usage: Notifications.AndroidAudioUsage.ALARM,
+          contentType: Notifications.AndroidAudioContentType.SONIFICATION,
+        },
         // Senza la chiave `sound` Android usa il suono predefinito; 'default' come nome file farebbe fallire il modulo nativo (NPE).
         ...(customSoundsSupported() ? { sound: r.file } : {}),
       });
@@ -40,6 +45,12 @@ export async function setupNotifications(): Promise<void> {
   if (current.granted) return;
   const req = await Notifications.requestPermissionsAsync();
   if (!req.granted) throw new Error('Permesso notifiche negato: i promemoria non suoneranno.');
+}
+
+/** Elimina i canali `reminder-*` (audio come notifica, muti in silenzioso) sostituiti dai canali `alarm-*`. */
+export async function deleteLegacyChannels(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  for (const r of RINGTONES) await Notifications.deleteNotificationChannelAsync(legacyChannelIdFor(r.id));
 }
 
 /** Pianifica una notifica giornaliera ricorrente e restituisce gli id per poterla annullare. */
