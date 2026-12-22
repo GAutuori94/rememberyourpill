@@ -56,6 +56,12 @@ export function currentOccurrence(time: string, now: Date): Date {
 
 export const isTaken = (time: string, now: Date, takenKey?: string) => takenKey === occurrenceKey(currentOccurrence(time, now));
 
+/** L'occorrenza di oggi ancora futura ma già segnata "assunta": il suo allarme va saltato. */
+export function skippedOccurrence(time: string, now: Date, takenKey?: string): Date | null {
+  const today = atTime(now, time);
+  return today.getTime() > now.getTime() && occurrenceKey(today) === takenKey ? today : null;
+}
+
 /** Ripetizioni da avere in coda: le residue dell'occorrenza in corso e quelle della prossima, se non già assunta. */
 export function pendingFollowUps(time: string, now: Date, takenKey?: string): Date[] {
   const out: Date[] = [];

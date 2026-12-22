@@ -10,11 +10,10 @@ import {
   getNotificationDiagnostics,
   silenceFollowUps,
   requestExactAlarms,
-  scheduleMedicine,
   setupNotifications,
   type NotificationDiagnostics,
 } from '../services/notifications';
-import { armFollowUps, loadTaken, setTaken } from '../services/alarm';
+import { armAlarm, armFollowUps, loadTaken, setTaken } from '../services/alarm';
 import { loadCatalog } from '../services/catalog';
 import { previewRingtone } from '../services/sound';
 import { confirmAction, notify } from '../components/dialog';
@@ -83,7 +82,7 @@ export function MedicinesScreen() {
     const current = await loadMedicines();
     const old = replacing ? current.find((x) => x.id === replacing.id) : undefined;
     const med: Medicine = { ...draft, id: replacing?.id ?? newId(), notificationIds: [], followUpIds: [] };
-    med.notificationIds = await scheduleMedicine(med);
+    med.notificationIds = await armAlarm(med);
     try {
       med.followUpIds = await armFollowUps(med);
     } catch (e) {

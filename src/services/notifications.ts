@@ -52,27 +52,48 @@ export async function deleteLegacyChannels(): Promise<void> {
   await Notifications.deleteNotificationChannelAsync(LEGACY_APPOINTMENT_CHANNEL);
 }
 
-/** Pianifica una notifica giornaliera ricorrente e restituisce gli id per poterla annullare. */
-export async function scheduleMedicine(m: Medicine): Promise<string[]> {
+/** Settimane coperte con notifiche singole nel giorno della settimana saltato, se l'app non viene più riaperta. */
+export const SKIP_COVER_WEEKS = 8;
+
+/**
+ * Pianifica l'allarme del farmaco e restituisce gli id per poterlo annullare.
+ * Normalmente è una notifica giornaliera. Una giornaliera non può saltare un solo giorno: con `skip`
+ * (occorrenza di oggi già assunta) si usano 6 settimanali per gli altri giorni più notifiche singole per lo
+ * stesso giorno delle settimane successive; la giornaliera viene ripristinata al primo avvio utile.
+ */
+export async function scheduleMedicine(m: Medicine, skip: Date | null = null): Promise<string[]> {
   if (!notificationsSupported) return [];
   const { hour, minute } = parseTime(m.time);
-  const id = await Notifications.scheduleNotificationAsync({
-    content: {
-      title: 'È ora della medicina',
-      body: m.dosage ? `${m.name} – ${m.dosage}` : m.name,
-      sound: customSoundsSupported() ? soundFileFor(m.ringtone) : 'default',
-      data: { medicineId: m.id, insistent: true, fullScreen: true },
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour,
-      minute,
-      channelId: channelIdFor(m.ringtone),
-      // setAlarmClock: Android non lo rimanda per il risparmio energetico (con permesso orari esatti). Mostra l'icona sveglia finché non scatta.
-      delivery: 'alarmClock',
-    },
-  });
-  return [id];
+  const content = {
+    title: 'È ora della medicina',
+    body: m.dosage ? `${m.name} – ${m.dosage}` : m.name,
+    sound: customSoundsSupported() ? soundFileFor(m.ringtone) : 'default',
+    data: { medicineId: m.id, insistent: true, fullScreen: true },
+  };
+  // setAlarmClock: Android non lo rimanda per il risparmio energetico (con permesso orari esatti). Mostra l'icona sveglia finché non scatta.
+  const base = { channelId: channelIdFor(m.ringtone), delivery: 'alarmClock' as const };
+  const { DAILY, WEEKLY, DATE } = Notifications.SchedulableTriggerInputTypes;
+  const triggers: Notifications.SchedulableNotificationTriggerInput[] = [];
+  if (!skip) {
+    triggers.push({ ...base, type: DAILY, hour, minute });
+  } else {
+    const skippedWeekday = skip.getDay() + 1; // expo: 1 = domenica
+    for (let weekday = 1; weekday <= 7; weekday++) {
+      if (weekday !== skippedWeekday) triggers.push({ ...base, type: WEEKLY, weekday, hour, minute });
+    }
+    for (let week = 1; week <= SKIP_COVER_WEEKS; week++) {
+      const date = new Date(skip.getFullYear(), skip.getMonth(), skip.getDate() + 7 * week, hour, minute);
+      triggers.push({ ...base, type: DATE, date });
+    }
+  }
+  const ids: string[] = [];
+  try {
+    for (const trigger of triggers) ids.push(await Notifications.scheduleNotificationAsync({ content, trigger }));
+  } catch (e) {
+    await cancelNotifications(ids); // niente allarmi parziali orfani
+    throw e;
+  }
+  return ids;
 }
 
 export async function cancelNotifications(ids: string[]): Promise<void> {

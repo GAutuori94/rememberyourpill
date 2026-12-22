@@ -1,12 +1,18 @@
 import type { Medicine } from '../domain/types';
-import { activeOccurrence, currentOccurrence, isTaken, occurrenceKey } from '../domain/alarm';
+import { activeOccurrence, currentOccurrence, isTaken, occurrenceKey, skippedOccurrence } from '../domain/alarm';
 import { loadAcks, loadMedicines, saveAcks, saveMedicines } from './storage';
-import { cancelNotifications, dismissPresentedFor, scheduleFollowUps, silenceFollowUps } from './notifications';
+import { cancelNotifications, dismissPresentedFor, scheduleFollowUps, scheduleMedicine, silenceFollowUps } from './notifications';
 
 /** Pianifica le ripetizioni tenendo conto di ciò che l'utente ha già segnato come assunta. */
 export async function armFollowUps(m: Medicine, now = new Date()): Promise<string[]> {
   const acks = await loadAcks();
   return scheduleFollowUps(m, now, acks[m.id]);
+}
+
+/** Pianifica l'allarme principale, saltando quello di oggi se è già stato segnato come assunto. */
+export async function armAlarm(m: Medicine, now = new Date()): Promise<string[]> {
+  const acks = await loadAcks();
+  return scheduleMedicine(m, skippedOccurrence(m.time, now, acks[m.id]));
 }
 
 export async function findActiveAlarms(now = new Date()): Promise<Medicine[]> {
@@ -39,7 +45,11 @@ async function rearm(id: string, now: Date): Promise<void> {
     }
     await silenceFollowUps(m.id); // anche quelle orfane, cercate per medicineId
     await cancelNotifications(m.followUpIds);
-    next.push({ ...m, followUpIds: await armFollowUps(m, now) });
+    const followUpIds = await armFollowUps(m, now);
+    // Prima le nuove, poi si annullano le vecchie: il farmaco non resta mai senza allarme.
+    const notificationIds = await armAlarm(m, now);
+    await cancelNotifications(m.notificationIds);
+    next.push({ ...m, notificationIds, followUpIds });
   }
   await saveMedicines(next);
 }

@@ -1,4 +1,4 @@
-import { ALARM_WINDOW_MIN, FOLLOW_UP_COUNT, activeOccurrence, currentOccurrence, followUpsOf, isTaken, nextOccurrence, occurrenceKey, pendingFollowUps } from '../src/domain/alarm';
+import { ALARM_WINDOW_MIN, FOLLOW_UP_COUNT, activeOccurrence, currentOccurrence, followUpsOf, isTaken, nextOccurrence, occurrenceKey, pendingFollowUps, skippedOccurrence } from '../src/domain/alarm';
 
 const at = (d: number, h: number, m: number, s = 0) => new Date(2027, 0, d, h, m, s);
 
@@ -69,5 +69,15 @@ describe('assunta: occorrenza corrente e ripetizioni', () => {
   it('le ripetizioni durano FOLLOW_UP_COUNT minuti e la finestra le copre', () => {
     expect(FOLLOW_UP_COUNT).toBe(30);
     expect(ALARM_WINDOW_MIN).toBeGreaterThan(FOLLOW_UP_COUNT);
+  });
+});
+
+describe('skippedOccurrence', () => {
+  const key = occurrenceKey(at(10, 8, 0));
+  it('salta l\'occorrenza di oggi solo se ancora futura e segnata come assunta', () => {
+    expect(skippedOccurrence('08:00', at(10, 7, 0), key)).toEqual(at(10, 8, 0));
+    expect(skippedOccurrence('08:00', at(10, 8, 0), key)).toBeNull();
+    expect(skippedOccurrence('08:00', at(10, 7, 0))).toBeNull();
+    expect(skippedOccurrence('08:00', at(11, 7, 0), key)).toBeNull();
   });
 });

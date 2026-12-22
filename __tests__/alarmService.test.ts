@@ -11,6 +11,7 @@ jest.mock('../src/services/storage', () => ({
 }));
 jest.mock('../src/services/notifications', () => ({
   cancelNotifications: jest.fn(async () => undefined),
+  scheduleMedicine: jest.fn(async () => ['m-new']),
   scheduleFollowUps: jest.fn(async () => ['f-new']),
   silenceFollowUps: jest.fn(async () => undefined),
   dismissPresentedFor: jest.fn(async () => undefined),

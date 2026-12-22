@@ -9,14 +9,14 @@ import type { Medicine } from '../src/domain/types';
 jest.mock('@react-native-async-storage/async-storage', () => jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('expo', () => ({ isRunningInExpoGo: () => false }));
 
-type Req = { content: { data?: Record<string, unknown> }; trigger: { type: string; date?: Date } };
+type Req = { content: { data?: Record<string, unknown> }; trigger: { type: string; date?: Date; weekday?: number } };
 // Simula l'archivio delle notifiche del sistema: pianificate e già consegnate (nel pannello).
 const mockPending = new Map<string, Req>();
 const mockPresented = new Map<string, Req>();
 let mockSeq = 0;
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: jest.fn(),
-  SchedulableTriggerInputTypes: { DATE: 'date', DAILY: 'daily' },
+  SchedulableTriggerInputTypes: { DATE: 'date', DAILY: 'daily', WEEKLY: 'weekly' },
   scheduleNotificationAsync: jest.fn(async (req: Req) => {
     const id = `n${++mockSeq}`;
     mockPending.set(id, req);
@@ -93,6 +93,43 @@ describe('flusso completo: allarme → assunta', () => {
     await setTaken((await loadMedicines())[0], true, new Date(2027, 0, 10, 7, 30, 0));
     expect(dates(10)).toEqual([]);
     expect(dates(11)).toHaveLength(N);
+  });
+
+  // Simula il sistema: l'allarme principale (schermo intero) scatta in quel giorno e ora?
+  const rings = (day: Date) =>
+    [...mockPending.values()].filter(
+      (r) =>
+        r.content.data?.fullScreen === true &&
+        (r.trigger.type === 'daily' ||
+          (r.trigger.type === 'weekly' && r.trigger.weekday === day.getDay() + 1) ||
+          r.trigger.date?.getTime() === day.getTime()),
+    ).length;
+  const at8 = (d: number) => new Date(2027, 0, d, 8, 0, 0);
+
+  it('assunta prima dell\'orario: l\'allarme di oggi non suona, quelli dei giorni successivi sì (una volta sola)', async () => {
+    await createMedicine(new Date(2027, 0, 10, 6, 0, 0));
+    await setTaken((await loadMedicines())[0], true, new Date(2027, 0, 10, 7, 30, 0));
+    expect([...mockPending.values()].filter((r) => r.trigger.type === 'daily')).toHaveLength(0);
+    expect(rings(at8(10))).toBe(0);
+    for (let d = 11; d <= 10 + 7 * 8; d++) expect(rings(at8(d))).toBe(1);
+    expect((await loadMedicines())[0].notificationIds).toHaveLength(14);
+  });
+
+  it('riaprendo l\'app prima dell\'orario l\'allarme di oggi resta saltato, dopo l\'orario torna la giornaliera', async () => {
+    await createMedicine(new Date(2027, 0, 10, 6, 0, 0));
+    await setTaken((await loadMedicines())[0], true, new Date(2027, 0, 10, 7, 30, 0));
+    await rearmAllFollowUps(new Date(2027, 0, 10, 7, 45, 0));
+    expect(rings(at8(10))).toBe(0);
+    await rearmAllFollowUps(new Date(2027, 0, 10, 9, 0, 0));
+    expect([...mockPending.values()].filter((r) => r.content.data?.fullScreen === true).map((r) => r.trigger.type)).toEqual(['daily']);
+  });
+
+  it('togliendo il flag prima dell\'orario l\'allarme di oggi torna a suonare', async () => {
+    await createMedicine(new Date(2027, 0, 10, 6, 0, 0));
+    await setTaken((await loadMedicines())[0], true, new Date(2027, 0, 10, 7, 30, 0));
+    await setTaken((await loadMedicines())[0], false, new Date(2027, 0, 10, 7, 40, 0));
+    expect(rings(at8(10))).toBe(1);
+    expect((await loadMedicines())[0].notificationIds).toHaveLength(1);
   });
 
   it('assunta silenzia anche le ripetizioni orfane i cui id non sono stati salvati', async () => {

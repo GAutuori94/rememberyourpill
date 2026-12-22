@@ -22,6 +22,7 @@ jest.mock('../src/services/notifications', () => ({
 }));
 jest.mock('../src/services/alarm', () => ({
   armFollowUps: jest.fn(async () => ['f-new']),
+  armAlarm: jest.fn(async () => ['n-new']),
   loadTaken: jest.fn(async () => ({})),
   setTaken: jest.fn(async () => undefined),
 }));
@@ -103,6 +104,8 @@ describe('MedicinesScreen modifica/duplica', () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({ id: 'm1', dosage: '2 cpr', ringtone: 'chime', notificationIds: ['n-new'], followUpIds: ['f-new'] });
     expect(notif.cancelNotifications).toHaveBeenCalledWith(['n-old', 'f-old']);
+    // L'allarme principale passa da armAlarm, che salta il giorno già segnato come assunto.
+    expect(alarm.armAlarm).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }));
   });
 
   it('Duplica crea una nuova voce e lascia intatta la notifica dell\'originale', async () => {
