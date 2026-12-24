@@ -6,7 +6,7 @@
 export type PrivacySection = { title: string; paragraphs?: string[]; bullets?: string[]; after?: string[] };
 
 export const PRIVACY_TITLE = 'RememberYourPill – Informativa sulla privacy';
-export const PRIVACY_UPDATED = '20 dicembre 2026';
+export const PRIVACY_UPDATED = '24 dicembre 2026';
 export const PRIVACY_CONTACT = 'gixtechboy@gmail.com';
 
 export const PRIVACY_SECTIONS: PrivacySection[] = [
@@ -21,7 +21,8 @@ export const PRIVACY_SECTIONS: PrivacySection[] = [
     bullets: [
       'Nome, dosaggio, orario e suoneria dei farmaci che inserisci.',
       'Appuntamenti medici: tipo di medico, data, ora, etichetta, note e anticipo del promemoria.',
-      'Un registro locale di quali farmaci hai segnato come assunti.',
+      'Lo storico delle dosi segnate come assunte (ultimi 90 giorni).',
+      'Se la indichi, la quantità di compresse rimaste.',
     ],
     after: [
       'Questi dati non vengono inviati a nessuno e non vengono inclusi nei backup automatici di Android. Si cancellano eliminandoli dall’app o disinstallando l’app.',

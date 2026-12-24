@@ -8,6 +8,8 @@ jest.mock('../src/services/storage', () => ({
   saveMedicines: jest.fn(async () => undefined),
   loadAcks: jest.fn(),
   saveAcks: jest.fn(async () => undefined),
+  loadHistory: jest.fn(async () => []),
+  saveHistory: jest.fn(async () => undefined),
 }));
 jest.mock('../src/services/notifications', () => ({
   cancelNotifications: jest.fn(async () => undefined),

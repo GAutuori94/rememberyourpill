@@ -41,12 +41,17 @@ function checkText(label: string, value: string | undefined, required: boolean, 
   if (v.length > MAX_TEXT) errors.push(`${label} troppo lungo (max ${MAX_TEXT})`);
 }
 
-export function validateMedicine(m: Pick<Medicine, 'name' | 'dosage' | 'time' | 'ringtone'>): string[] {
+/** Quantità a quarti di compressa. */
+const isQuantity = (v: number, min: number, max: number) => v >= min && v <= max && Number.isInteger(v * 4);
+
+export function validateMedicine(m: Pick<Medicine, 'name' | 'dosage' | 'time' | 'ringtone' | 'stock' | 'perDose'>): string[] {
   const errors: string[] = [];
   checkText('Nome farmaco', m.name, true, errors);
   checkText('Dosaggio', m.dosage, false, errors);
   if (!isValidTime(m.time)) errors.push('Orario non valido (HH:mm)');
   if (!isRingtone(m.ringtone)) errors.push('Suoneria non valida');
+  if (m.stock !== undefined && !isQuantity(m.stock, 0, 9999)) errors.push('Scorta non valida (0–9999)');
+  if (m.perDose !== undefined && !isQuantity(m.perDose, 0.25, 20)) errors.push('Quantità per dose non valida (0,25–20)');
   return errors;
 }
 

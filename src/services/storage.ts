@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Appointment, Medicine } from '../domain/types';
 import { normalizeAppointment } from '../domain/calendar';
+import type { DoseEntry } from '../domain/history';
 
-const KEYS = { medicines: 'rp.medicines.v1', appointments: 'rp.appointments.v1', acks: 'rp.acks.v1' } as const;
+const KEYS = { medicines: 'rp.medicines.v1', appointments: 'rp.appointments.v1', acks: 'rp.acks.v1', history: 'rp.history.v1' } as const;
 
 async function load<T>(key: string): Promise<T[]> {
   const raw = await AsyncStorage.getItem(key);
@@ -26,6 +27,9 @@ export async function loadAcks(): Promise<Record<string, string>> {
   return raw === null ? {} : (JSON.parse(raw) as Record<string, string>);
 }
 export const saveAcks = (acks: Record<string, string>) => AsyncStorage.setItem(KEYS.acks, JSON.stringify(acks));
+
+export const loadHistory = () => load<DoseEntry>(KEYS.history);
+export const saveHistory = (list: DoseEntry[]) => AsyncStorage.setItem(KEYS.history, JSON.stringify(list));
 
 export async function getFlag(name: string): Promise<boolean> {
   return (await AsyncStorage.getItem(`rp.flag.${name}`)) === '1';

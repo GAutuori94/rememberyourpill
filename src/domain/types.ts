@@ -10,6 +10,12 @@ export type Medicine = {
   /** HH:mm, 24h */
   time: string;
   ringtone: RingtoneId;
+  /** Unità rimaste (facoltativo): scalate a ogni dose segnata come assunta. */
+  stock?: number;
+  /** Unità per dose; 1 se non indicato. */
+  perDose?: number;
+  /** ISO; assente per i farmaci inseriti prima dello storico. */
+  createdAt?: string;
   /** Id delle notifiche pianificate dall'OS, necessari per annullarle. */
   notificationIds: string[];
   /** Notifiche di ripetizione (una al minuto) in coda per le prossime occorrenze. */

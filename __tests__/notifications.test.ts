@@ -13,6 +13,7 @@ jest.mock('expo-notifications', () => ({
   AndroidAudioContentType: { SONIFICATION: 4 },
   setNotificationChannelAsync: jest.fn(async () => undefined),
   deleteNotificationChannelAsync: jest.fn(async () => undefined),
+  setNotificationCategoryAsync: jest.fn(async () => undefined),
   getPermissionsAsync: jest.fn(async () => ({ granted: true })),
   requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
 }));
@@ -106,6 +107,17 @@ describe('suonerie personalizzate', () => {
     await deleteLegacyChannels();
     const ids = (Notifications.deleteNotificationChannelAsync as jest.Mock).mock.calls.map(([id]) => id).sort();
     expect(ids).toEqual(['appointments', 'reminder-chime', 'reminder-classic', 'reminder-pulse', 'reminder-soft']);
+  });
+
+  it('registra il pulsante "Assunta" e lo aggancia ad allarme e ripetizioni', async () => {
+    (isRunningInExpoGo as jest.Mock).mockReturnValue(false);
+    await setupNotifications();
+    expect(Notifications.setNotificationCategoryAsync).toHaveBeenCalledWith('medicine', [
+      { identifier: 'taken', buttonTitle: 'Assunta', options: { opensAppToForeground: true } },
+    ]);
+    await scheduleMedicine(med);
+    await scheduleFollowUps(med, new Date(2027, 0, 10, 7, 0, 0));
+    for (const [arg] of (Notifications.scheduleNotificationAsync as jest.Mock).mock.calls) expect(arg.content.categoryIdentifier).toBe('medicine');
   });
 
   it('propaga l\'errore se la creazione di un canale fallisce', async () => {

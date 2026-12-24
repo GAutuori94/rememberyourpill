@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { armFollowUps, rearmAllFollowUps, setTaken } from '../src/services/alarm';
 import { FOLLOW_UP_COUNT } from '../src/domain/alarm';
-import { loadMedicines, saveMedicines } from '../src/services/storage';
+import { handleNotificationResponse } from '../src/services/notificationActions';
+import { loadHistory, loadMedicines, saveMedicines } from '../src/services/storage';
 import { scheduleMedicine } from '../src/services/notifications';
 import type { Medicine } from '../src/domain/types';
 
@@ -26,6 +27,7 @@ jest.mock('expo-notifications', () => ({
   getAllScheduledNotificationsAsync: jest.fn(async () => [...mockPending].map(([identifier, r]) => ({ identifier, content: r.content }))),
   getPresentedNotificationsAsync: jest.fn(async () => [...mockPresented].map(([identifier, r]) => ({ request: { identifier, content: r.content } }))),
   dismissNotificationAsync: jest.fn(async (id: string) => void mockPresented.delete(id)),
+  clearLastNotificationResponse: jest.fn(),
 }));
 
 const dates = (day?: number) =>
@@ -162,5 +164,59 @@ describe('flusso completo: allarme → assunta', () => {
     const all = dates();
     expect(new Set(all.map((d) => d.getTime())).size).toBe(all.length);
     expect(dates(10)).toEqual([]);
+  });
+});
+
+describe('scorta, storico e pulsante "Assunta" della notifica', () => {
+  const morning = new Date(2027, 0, 10, 8, 2, 0);
+  const setup = async (stock?: number) => {
+    const med = await createMedicine(new Date(2027, 0, 10, 7, 0, 0));
+    await saveMedicines([{ ...med, stock, perDose: 2 }]);
+  };
+  const stored = async () => (await loadMedicines())[0];
+  const lowStockNotices = () => [...mockPending.values()].filter((r) => !r.content.data);
+  const response = (actionIdentifier: string, date: Date, medicineId = 'm1') =>
+    ({ actionIdentifier, notification: { date: date.getTime(), request: { content: { data: { medicineId } } } } }) as never;
+
+  it('assunta scala la scorta una sola volta e scrive lo storico; togliendo la spunta si ripristina', async () => {
+    await setup(30);
+    await setTaken(await stored(), true, morning);
+    await setTaken(await stored(), true, morning);
+    expect((await stored()).stock).toBe(28);
+    expect(await loadHistory()).toMatchObject([{ medicineId: 'm1', day: '2027-01-10', time: '08:00', units: 2 }]);
+    await setTaken(await stored(), false, morning);
+    expect((await stored()).stock).toBe(30);
+    expect(await loadHistory()).toEqual([]);
+  });
+
+  it('con scorta quasi finita non va sotto zero e restituisce solo quanto scalato', async () => {
+    await setup(1);
+    await setTaken(await stored(), true, morning);
+    expect((await stored()).stock).toBe(0);
+    await setTaken(await stored(), false, morning);
+    expect((await stored()).stock).toBe(1);
+  });
+
+  it('avvisa quando la scorta scende sotto la soglia', async () => {
+    await setup(16);
+    await setTaken(await stored(), true, morning);
+    expect(lowStockNotices()).toHaveLength(1);
+    expect(lowStockNotices()[0].content).toMatchObject({ title: 'Tachipirina', body: expect.stringContaining('14 rimaste') });
+  });
+
+  it('il pulsante della notifica segna la dose del giorno della notifica', async () => {
+    await setup(30);
+    await handleNotificationResponse(response('taken', new Date(2027, 0, 10, 8, 0, 0)));
+    expect((await loadHistory()).map((e) => e.day)).toEqual(['2027-01-10']);
+    expect((await stored()).stock).toBe(28);
+  });
+
+  it('il semplice tocco sulla notifica o un farmaco eliminato non segnano nulla', async () => {
+    await setup(30);
+    await handleNotificationResponse(response('expo.modules.notifications.actions.DEFAULT', morning));
+    await handleNotificationResponse(response('taken', morning, 'sparito'));
+    await handleNotificationResponse(null);
+    expect(await loadHistory()).toEqual([]);
+    expect((await stored()).stock).toBe(30);
   });
 });

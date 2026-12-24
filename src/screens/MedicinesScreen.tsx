@@ -20,6 +20,7 @@ import { confirmAction, notify } from '../components/dialog';
 import { Button, FormModal, TimeField } from '../components/ui';
 import { FullScreenHint } from '../components/FullScreenHint';
 import { PrivacyModal } from '../components/PrivacyModal';
+import { isLowStock, stockMessage } from '../domain/stock';
 import { useTheme } from '../theme';
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -65,7 +66,10 @@ export function MedicinesScreen() {
     let warned = false; // un solo avviso, non uno ogni 5 secondi
     const timer = setInterval(() => {
       loadMedicines()
-        .then(refreshTaken)
+        .then((meds) => {
+          setList(meds); // la scorta può cambiare da banner o notifica
+          return refreshTaken(meds);
+        })
         .catch((e) => {
           if (!warned) notify('Errore', errMsg(e));
           warned = true;
@@ -81,7 +85,15 @@ export function MedicinesScreen() {
   const save = async (draft: Omit<Medicine, 'id' | 'notificationIds' | 'followUpIds'>, replacing?: Medicine) => {
     const current = await loadMedicines();
     const old = replacing ? current.find((x) => x.id === replacing.id) : undefined;
-    const med: Medicine = { ...draft, id: replacing?.id ?? newId(), notificationIds: [], followUpIds: [] };
+    const med: Medicine = {
+      ...draft,
+      // Se la scorta non è stata toccata nel form vale quella salvata (può essere scesa nel frattempo).
+      stock: old && draft.stock === replacing?.stock ? old.stock : draft.stock,
+      createdAt: replacing ? old?.createdAt : new Date().toISOString(),
+      id: replacing?.id ?? newId(),
+      notificationIds: [],
+      followUpIds: [],
+    };
     med.notificationIds = await armAlarm(med);
     try {
       med.followUpIds = await armFollowUps(med);
@@ -124,7 +136,12 @@ export function MedicinesScreen() {
     setTakenState((prev) => ({ ...prev, [m.id]: value })); // risposta immediata; la pulizia delle notifiche richiede più chiamate native
     setTaken(m, value)
       .catch((e) => notify('Errore', errMsg(e)))
-      .finally(() => loadMedicines().then(refreshTaken));
+      .finally(() =>
+        loadMedicines().then((meds) => {
+          setList(meds);
+          return refreshTaken(meds);
+        }),
+      );
   };
 
   return (
@@ -180,6 +197,11 @@ export function MedicinesScreen() {
             <Text style={{ color: c.muted }}>
               {[item.dosage, RINGTONES.find((r) => r.id === item.ringtone)?.label].filter(Boolean).join(' · ')}
             </Text>
+            {item.stock !== undefined && (
+              <Text style={isLowStock(item) ? s.error : { color: c.muted }}>
+                {isLowStock(item) ? stockMessage(item.stock, item.perDose) : `Scorta: ${item.stock}`}
+              </Text>
+            )}
             <Pressable
               accessibilityRole="checkbox"
               accessibilityState={{ checked: !!taken[item.id] }}
@@ -229,6 +251,9 @@ export function MedicinesScreen() {
   );
 }
 
+/** Vuoto = non indicato; testo non numerico diventa NaN e viene rifiutato dalla validazione. */
+const parseQuantity = (t: string) => (t.trim() === '' ? undefined : Number(t.trim().replace(',', '.')));
+
 const FORM_TITLES = { new: 'Nuovo farmaco', edit: 'Modifica farmaco', copy: 'Duplica farmaco' } as const;
 
 /** Montato solo quando serve: ogni apertura riparte dallo stato iniziale. */
@@ -253,6 +278,9 @@ function MedicineForm({
   const [dosage, setDosage] = useState(initial?.dosage ?? '');
   const [time, setTime] = useState(initial?.time ?? '08:00');
   const [ringtone, setRingtone] = useState<RingtoneId>(initial?.ringtone ?? DEFAULT_RINGTONE);
+  // La copia non eredita la scorta: la stessa confezione verrebbe contata due volte.
+  const [stock, setStock] = useState(mode === 'edit' ? String(initial?.stock ?? '') : '');
+  const [perDose, setPerDose] = useState(String(initial?.perDose ?? ''));
   const [errors, setErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -269,6 +297,8 @@ function MedicineForm({
       source: picked ? ('aifa' as const) : ('manual' as const),
       time,
       ringtone,
+      stock: parseQuantity(stock),
+      perDose: parseQuantity(perDose),
     };
     const errs = validateMedicine(draft);
     setErrors(errs);
@@ -326,6 +356,27 @@ function MedicineForm({
         onChangeText={setDosage}
         maxLength={80}
         placeholder="es. 1 compressa da 500 mg"
+      />
+
+      <Text style={s.label}>Compresse rimaste (facoltativo)</Text>
+      <TextInput
+        accessibilityLabel="Compresse rimaste"
+        style={[s.input, s.inputText]}
+        value={stock}
+        onChangeText={setStock}
+        keyboardType="decimal-pad"
+        maxLength={7}
+        placeholder="es. 30"
+      />
+      <Text style={s.label}>Compresse per dose</Text>
+      <TextInput
+        accessibilityLabel="Compresse per dose"
+        style={[s.input, s.inputText]}
+        value={perDose}
+        onChangeText={setPerDose}
+        keyboardType="decimal-pad"
+        maxLength={5}
+        placeholder="1"
       />
 
       <Text style={s.label}>Orario</Text>

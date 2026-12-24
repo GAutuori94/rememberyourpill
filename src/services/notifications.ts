@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import type { Appointment, Medicine } from '../domain/types';
 import { upcomingReminders } from '../domain/recurrence';
 import { pendingFollowUps } from '../domain/alarm';
+import { stockMessage } from '../domain/stock';
 import { DEFAULT_RINGTONE, RINGTONES, channelIdFor, legacyChannelIdFor, soundFileFor } from '../domain/ringtones';
 import { parseTime } from '../domain/validation';
 import { customSoundsSupported } from './runtime';
@@ -22,6 +23,10 @@ if (notificationsSupported) Notifications.setNotificationHandler({
 const LEGACY_APPOINTMENT_CHANNEL = 'appointments';
 const APPOINTMENT_CHANNEL = channelIdFor(DEFAULT_RINGTONE);
 
+const MEDICINE_CATEGORY = 'medicine';
+export const TAKEN_ACTION = 'taken';
+const STOCK_CHANNEL = 'stock';
+
 export async function setupNotifications(): Promise<void> {
   if (!notificationsSupported) return;
   if (Platform.OS === 'android') {
@@ -39,6 +44,16 @@ export async function setupNotifications(): Promise<void> {
       });
     }
   }
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync(STOCK_CHANNEL, {
+      name: 'Scorte in esaurimento',
+      importance: Notifications.AndroidImportance.HIGH,
+    });
+  }
+  await Notifications.setNotificationCategoryAsync(MEDICINE_CATEGORY, [
+    // Il tocco apre l'app, che segna la dose (vedi notificationActions): così funziona anche ad app chiusa.
+    { identifier: TAKEN_ACTION, buttonTitle: 'Assunta', options: { opensAppToForeground: true } },
+  ]);
   const current = await Notifications.getPermissionsAsync();
   if (current.granted) return;
   const req = await Notifications.requestPermissionsAsync();
@@ -69,6 +84,7 @@ export async function scheduleMedicine(m: Medicine, skip: Date | null = null): P
     body: m.dosage ? `${m.name} – ${m.dosage}` : m.name,
     sound: customSoundsSupported() ? soundFileFor(m.ringtone) : 'default',
     data: { medicineId: m.id, insistent: true, fullScreen: true },
+    categoryIdentifier: MEDICINE_CATEGORY,
   };
   // setAlarmClock: Android non lo rimanda per il risparmio energetico (con permesso orari esatti). Mostra l'icona sveglia finché non scatta.
   const base = { channelId: channelIdFor(m.ringtone), delivery: 'alarmClock' as const };
@@ -94,6 +110,15 @@ export async function scheduleMedicine(m: Medicine, skip: Date | null = null): P
     throw e;
   }
   return ids;
+}
+
+/** Avviso immediato, non un allarme: canale normale, rispetta il silenzioso. */
+export async function notifyLowStock(m: Medicine): Promise<void> {
+  if (!notificationsSupported || m.stock === undefined) return;
+  await Notifications.scheduleNotificationAsync({
+    content: { title: m.name, body: stockMessage(m.stock, m.perDose) },
+    trigger: { channelId: STOCK_CHANNEL },
+  });
 }
 
 export async function cancelNotifications(ids: string[]): Promise<void> {
@@ -199,6 +224,7 @@ export async function scheduleFollowUps(m: Medicine, now: Date, takenKey?: strin
             body: 'Apri l\'app e segna il farmaco come assunta per fermare i promemoria.',
             sound: customSoundsSupported() ? soundFileFor(m.ringtone) : 'default',
             data: { medicineId: m.id, followUp: true },
+            categoryIdentifier: MEDICINE_CATEGORY,
           },
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId: channelIdFor(m.ringtone) },
         }),

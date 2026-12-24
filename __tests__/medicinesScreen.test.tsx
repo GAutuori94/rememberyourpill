@@ -185,3 +185,20 @@ describe('MedicinesScreen informativa sulla privacy', () => {
     await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Impossibile aprire il link', 'nessun browser'));
   });
 });
+
+describe('MedicinesScreen scorta', () => {
+  it('avvisa sulla scheda quando la scorta è quasi finita', async () => {
+    (storage.loadMedicines as jest.Mock).mockResolvedValue([{ ...med, stock: 3 }]);
+    await render(<MedicinesScreen />);
+    expect(await screen.findByText(/Scorta in esaurimento: 3 rimaste/)).toBeTruthy();
+  });
+  it('salva scorta e quantità per dose inserite, accettando la virgola', async () => {
+    await render(<MedicinesScreen />);
+    await fireEvent.press(await screen.findByLabelText('Modifica Tachipirina'));
+    await fireEvent.changeText(screen.getByLabelText('Compresse rimaste'), '30');
+    await fireEvent.changeText(screen.getByLabelText('Compresse per dose'), '0,5');
+    await fireEvent.press(screen.getByText('Salva'));
+    await waitFor(() => expect(storage.saveMedicines).toHaveBeenCalled());
+    expect((storage.saveMedicines as jest.Mock).mock.calls[0][0][0]).toMatchObject({ stock: 30, perDose: 0.5 });
+  });
+});

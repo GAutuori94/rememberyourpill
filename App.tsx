@@ -4,6 +4,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { MedicinesScreen } from './src/screens/MedicinesScreen';
 import { CalendarScreen } from './src/screens/CalendarScreen';
+import { HistoryScreen } from './src/screens/HistoryScreen';
+import { handleLastNotificationResponse, listenForTakenAction } from './src/services/notificationActions';
 import { useTheme, type Palette, radius } from './src/theme';
 import { notificationsSupported, refreshRecurringReminders } from './src/services/notifications';
 import { loadAppointments, saveAppointments } from './src/services/storage';
@@ -16,6 +18,7 @@ import { notify } from './src/components/dialog';
 const TABS = [
   { id: 'meds', title: 'Farmaci' },
   { id: 'cal', title: 'Calendario' },
+  { id: 'history', title: 'Storico' },
 ] as const;
 
 export default function App() {
@@ -28,6 +31,8 @@ export default function App() {
       try {
         await migrateToAlarmChannels();
         await rearmAllFollowUps();
+        await handleLastNotificationResponse(); // app aperta dal pulsante "Assunta"
+
         const list = await loadAppointments();
         if (list.some((a) => a.repeat !== 'none')) await saveAppointments(await refreshRecurringReminders(list));
       } catch (e) {
@@ -37,6 +42,7 @@ export default function App() {
       }
     })();
   }, []);
+  useEffect(() => listenForTakenAction((e) => notify('Errore', e instanceof Error ? e.message : String(e))), []);
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('meds');
   return (
     <SafeAreaProvider>
@@ -66,7 +72,7 @@ export default function App() {
         </Text>
       )}
       {ready && <AlarmBanner />}
-      <View style={{ flex: 1 }}>{!ready ? null : tab === 'meds' ? <MedicinesScreen /> : <CalendarScreen />}</View>
+      <View style={{ flex: 1 }}>{!ready ? null : tab === 'meds' ? <MedicinesScreen /> : tab === 'cal' ? <CalendarScreen /> : <HistoryScreen />}</View>
     </SafeAreaView>
     </SafeAreaProvider>
   );
